@@ -1,0 +1,8 @@
+[workspace]
+resolver = "2"
+
+members = [
+    "fine_zoom_2",
+	"fz_2_remote_debugger",
+	"fz_2_common"
+, "f4se_sys"]

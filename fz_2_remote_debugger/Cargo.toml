@@ -1,0 +1,9 @@
+[package]
+name = "fz_2_remote_debugger"
+version = "0.1.0"
+edition = "2021"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[dependencies]
+fz_2_common = { path = "../fz_2_common" }
