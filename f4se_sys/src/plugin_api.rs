@@ -1,7 +1,9 @@
 use std::sync::OnceLock;
 use std::ffi::CStr;
 use std::sync::RwLock;
+use anyhow::anyhow;
 use tracing::{error, info};
+use crate::address_library::AddressLibrary;
 use crate::ffi::bool32::Bool32;
 use crate::ffi::plugin_api as ffi;
 use crate::ffi::plugin_api::VirtualMachine;
@@ -32,6 +34,7 @@ pub trait PluginInit: Sized {
 }
 
 pub trait LoadedPlugin: Send + Sync + 'static {
+    fn with_address_library(&mut self, address_library: &AddressLibrary) -> anyhow::Result<()>;
     // Papyrus interface
     fn request_register_papyrus_functions(&mut self) -> bool {
         false
@@ -43,7 +46,9 @@ static LOADED_PLUGIN: OnceLock<Box<RwLock<dyn LoadedPlugin>>> = OnceLock::new();
 
 pub unsafe fn plugin_query_interop<P: PluginInit + LoadedPlugin>(f4se: *const ffi::F4SEInterface, info: *mut ffi::PluginInfo) -> bool {
     let plugin_info = P::info();
-    crate::logging::setup_logging(&plugin_info);
+    if !crate::logging::setup_logging(&plugin_info) {
+        return false;
+    }
 
     if f4se.is_null() || info.is_null() {
         error!("Plugin Query was called with null pointers to required parameters");
@@ -85,7 +90,7 @@ pub unsafe fn plugin_query_interop<P: PluginInit + LoadedPlugin>(f4se: *const ff
     let plugin= match P::create(plugin_handle, &interface_info) {
         Ok(plugin) => plugin,
         Err(e) => {
-            println!("PluginInit::create returned and error: {e}");
+            println!("PluginInit::create returned an error: {e}");
             return false;
         }
     };
@@ -101,46 +106,47 @@ pub unsafe fn plugin_query_interop<P: PluginInit + LoadedPlugin>(f4se: *const ff
 }
 
 pub unsafe fn plugin_load_interop(f4se: *const ffi::F4SEInterface) -> bool {
-    let Some(plugin) = LOADED_PLUGIN.get() else {
-        error!("PluginLoad was called before PluginQuery finished");
-        return false;
-    };
-    let Ok(mut plugin) = plugin.write() else {
-        error!("Plugin global RwLock was poisoned");
-        return false;
-    };
+    unsafe fn inner(f4se: *const ffi::F4SEInterface) -> anyhow::Result<()> {
+        let plugin = LOADED_PLUGIN.get()
+            .ok_or_else(|| anyhow!("PluginLoad was called before PluginQuery finished"))?;
 
-    let Some(query_interface) = (*f4se).query_interface else {
-        error!("QueryInterface was null");
-        return false;
-    };
+        let mut plugin = plugin.write()
+            .map_err(|_| anyhow!("Plugin global RwLock was poisoned"))?;
 
-    'papyrus_interface: {
+        let query_interface = (*f4se).query_interface
+            .ok_or_else(|| anyhow!("QueryInterface was null"))?;
+
+        let address_library = AddressLibrary::new((*f4se).runtime_version)?;
+        plugin.with_address_library(&address_library)?;
+
         if plugin.request_register_papyrus_functions() {
             let papyrus_interface = query_interface(ffi::InterfaceType::Papyrus) as *mut ffi::F4SEPapyrusInterface;
 
             if papyrus_interface.is_null() {
-                error!("Failed to acquire Papyrus Interface");
-                break 'papyrus_interface;
+                return Err(anyhow!("Failed to acquire Papyrus Interface"));
             }
 
-            let register= (*papyrus_interface).register;
-
-            let Some(register) = register else {
-                error!("RegisterPapyrus was null");
-                break 'papyrus_interface;
-            };
+            let register= (*papyrus_interface).register
+                .ok_or_else(|| anyhow!("RegisterPapyrus was null"))?;
 
             if !register(register_papyrus_functions_interop) {
-                error!("RegisterPapyrus returned false");
-                break 'papyrus_interface;
+                return Err(anyhow!("RegisterPapyrus returned false"));
             }
         }
+
+        Ok(())
     }
 
-    info!("Plugin Load succeeded");
-
-    true
+    match inner(f4se) {
+        Ok(_) => {
+            info!("Plugin Load succeeded");
+            true
+        },
+        Err(e) => {
+            error!("Plugin load failed: {e}");
+            false
+        }
+    }
 }
 
 extern "C" fn register_papyrus_functions_interop(vm: *mut VirtualMachine) -> bool {

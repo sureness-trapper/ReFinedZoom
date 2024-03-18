@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tracing::{info, Level};
+use tracing::{error, info, Level};
 use tracing_subscriber::FmtSubscriber;
 use crate::plugin_api::PluginInfo;
 
@@ -25,6 +25,10 @@ pub fn setup_logging(plugin_info: &PluginInfo) -> bool {
         .with_level(true)
         // completes the builder.
         .finish();
+
+    std::panic::set_hook(Box::new(|p| {
+        error!("PANIC: {p}");
+    }));
 
     if tracing::subscriber::set_global_default(subscriber).is_err() {
         return false;

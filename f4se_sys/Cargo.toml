@@ -11,3 +11,5 @@ anyhow = "1.0.81"
 directories = "5.0.1"
 tracing = "0.1.40"
 tracing-subscriber = "0.3.18"
+winapi = { version = "0.3.9", features = ["minwindef", "libloaderapi"] }
+memmap2 = "0.9.4"

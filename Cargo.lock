@@ -54,8 +54,10 @@ dependencies = [
  "anyhow",
  "directories",
  "fz_2_common",
+ "memmap2",
  "tracing",
  "tracing-subscriber",
+ "winapi",
 ]
 
 [[package]]
@@ -118,6 +120,15 @@ name = "log"
 version = "0.4.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "90ed8c1e510134f979dbc4f070f87d4313098b704861a105fe34231c70a3901c"
+
+[[package]]
+name = "memmap2"
+version = "0.9.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fe751422e4a8caa417e13c3ea66452215d7d63e19e604f4980461212f3ae1322"
+dependencies = [
+ "libc",
+]
 
 [[package]]
 name = "nu-ansi-term"

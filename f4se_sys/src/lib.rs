@@ -1,6 +1,7 @@
 pub mod version;
 pub mod plugin_api;
 pub mod ffi;
+pub mod address_library;
 mod logging;
 
 #[macro_export]
