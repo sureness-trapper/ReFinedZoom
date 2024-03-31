@@ -16,7 +16,7 @@ pub fn setup_logging(plugin_info: &PluginInfo) -> bool {
     let subscriber = FmtSubscriber::builder()
         // all spans/events with a level higher than TRACE (e.g, debug, info, warn, etc.)
         // will be written to stdout.
-        .with_max_level(Level::TRACE)
+        .with_max_level(Level::DEBUG)
         .with_writer(Mutex::new(log_file))
         .with_ansi(false)
         .with_file(true)

@@ -20,7 +20,7 @@ macro_rules! register_plugin {
 
         #[no_mangle]
         unsafe extern "C" fn F4SEPlugin_Load(f4se: *const $crate::ffi::plugin_api::F4SEInterface) -> bool {
-            $crate::plugin_api::plugin_load_interop(f4se)
+            $crate::plugin_api::plugin_load_interop::<$plugin_ty>(f4se)
         }
     };
 }

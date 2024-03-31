@@ -13,3 +13,4 @@ fz_2_common = { path = "../fz_2_common" }
 f4se_sys = { path = "../f4se_sys" }
 anyhow = "1.0.81"
 tracing = "0.1.40"
+ahash = "0.8.11"

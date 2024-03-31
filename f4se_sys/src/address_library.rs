@@ -9,7 +9,8 @@ use tracing::info;
 use crate::version::Version;
 
 #[repr(C)]
-struct MappingPair {
+#[derive(Copy, Clone, Debug)]
+pub struct MappingPair {
     id: u64,
     offset: u64,
 }
@@ -68,6 +69,24 @@ impl AddressLibrary {
                 self.base_address.offset(offset)
             }
         })
+    }
+
+    // Given an offset, find the mapping pairs with offset that is within [upper_bound -range, upper_bound]
+    #[allow(dead_code)]
+    pub fn reverse_scan(&self, offset_upper_bound: u64, range: u64) -> anyhow::Result<Vec<MappingPair>> {
+        let slice = self.get_typed_slice()?;
+        let mut matches = slice.iter()
+            .filter(|p| offset_upper_bound - range <= p.offset && p.offset <= offset_upper_bound)
+            // .ok_or_else(|| anyhow!("No offset <= given upper bound has a mapping"))
+            .copied()
+            .collect::<Vec<_>>();
+
+        matches.sort_by_key(|p| p.offset);
+        Ok(matches)
+    }
+
+    pub fn base_address(&self) -> *mut std::ffi::c_void {
+        self.base_address
     }
 
     fn get_typed_slice(&self) -> anyhow::Result<&[MappingPair]> {
