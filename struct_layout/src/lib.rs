@@ -113,7 +113,7 @@ fn inner(args: Punctuated::<MetaNameValue, Token![,]>, mut input: ItemStruct) ->
 
         quote! {
             impl #struct_ident {
-                pub fn new(#(#constructor_parameters),*) -> Self {
+                pub const fn new(#(#constructor_parameters),*) -> Self {
                     Self {
                         #(#field_inits),*
                     }

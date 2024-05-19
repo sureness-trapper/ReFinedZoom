@@ -14,3 +14,9 @@ f4se_sys = { path = "../f4se_sys" }
 anyhow = "1.0.81"
 tracing = "0.1.40"
 ahash = "0.8.11"
+lru = "0.12.3"
+microseh = "1.0.3"
+smallvec = "1.13.2"
+num-traits = "0.2.18"
+winapi = { version = "0.3.9", features = ["minwindef", "winuser", "processthreadsapi"] }
+gilrs = "0.10.6"

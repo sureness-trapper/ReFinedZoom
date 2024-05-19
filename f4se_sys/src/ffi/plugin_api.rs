@@ -1,4 +1,5 @@
 use crate::ffi::bool32::Bool32;
+use crate::ffi::function::IVirtualMachine;
 use crate::version::Version;
 
 #[repr(transparent)]
@@ -179,9 +180,7 @@ pub struct F4SESerializationInterface {
     pub resolve_form_id: Option<SerializationResolveFormIdFn>,
 }
 
-pub enum VirtualMachine {}
-
-pub type RegisterPapyrusFunctionsFn = unsafe extern "C" fn(vm: *mut VirtualMachine) -> bool;
+pub type RegisterPapyrusFunctionsFn = unsafe extern "C" fn(vm: *mut IVirtualMachine) -> bool;
 pub type RegisterPapyrusFn = unsafe extern "C" fn(callback: RegisterPapyrusFunctionsFn) -> bool;
 pub type RegisterPapyrusFunctorFn = unsafe extern "C" fn(handle: u64, script_name: *const std::ffi::c_char, callback_name: *const std::ffi::c_char, data: *mut std::ffi::c_void);
 pub type GetExternalPapyrusEventRegistrations = unsafe extern "C" fn(event_name: *const std::ffi::c_char, data: *mut std::ffi::c_void, function: RegisterPapyrusFunctorFn);

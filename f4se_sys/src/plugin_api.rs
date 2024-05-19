@@ -1,14 +1,12 @@
-use std::sync::OnceLock;
+use std::sync::{Mutex, OnceLock};
 use std::ffi::CStr;
 use std::ops::{Deref, DerefMut};
-use std::sync::RwLock;
 use anyhow::anyhow;
 use tracing::{error, info};
 use crate::address_library::AddressLibrary;
 use crate::ffi::bool32::Bool32;
-use crate::ffi::player_weapon::TESDataHandler;
+use crate::ffi::function::IVirtualMachine;
 use crate::ffi::plugin_api as ffi;
-use crate::ffi::plugin_api::{F4SEMessage, VirtualMachine};
 use crate::version::Version;
 
 pub type PluginHandle = crate::ffi::plugin_api::PluginHandle;
@@ -41,20 +39,37 @@ pub trait Plugin: Sized {
     fn create(plugin_handle: PluginHandle, context: &CreateContext) -> anyhow::Result<Self>;
 }
 
-pub trait RunningPlugin: Send + Sync + 'static {
+pub struct VirtualMachine {
+    _inner: *mut IVirtualMachine
+}
+
+impl VirtualMachine {
+    pub fn register_global_function_0(&mut self, object: &CStr, function: &CStr, f: impl Fn() + 'static, is_latent: bool) -> bool {
+        let function = crate::ffi::function::GlobalNativeFunction0::init(object, function, f, is_latent);
+        let function = Box::into_raw(function);
+
+        unsafe { ((*(*self._inner).v_table).bind_native_method)(self._inner, function as *mut _) }
+    }
+}
+
+pub trait RunningPlugin: Send + 'static {
     // Papyrus interface
     fn request_register_papyrus_functions(&mut self) -> bool {
         false
     }
-    fn register_papyrus_functions(&mut self, #[allow(unused_variables)] vm: *mut ffi::VirtualMachine) {}
+    fn register_papyrus_functions(&mut self, #[allow(unused_variables)] vm: &mut VirtualMachine) {}
 
     fn request_data_handler(&mut self) -> bool {
         false
     }
     fn data_handler_ready(&mut self) {}
+    fn pre_load_save(&mut self) {}
+    fn post_load_save(&mut self) {}
+    fn pre_make_save(&mut self) {}
+    fn post_make_save(&mut self) {}
 }
 
-static LOADED_PLUGIN: OnceLock<Box<RwLock<dyn RunningPlugin>>> = OnceLock::new();
+static LOADED_PLUGIN: OnceLock<Box<Mutex<dyn RunningPlugin>>> = OnceLock::new();
 
 pub unsafe fn plugin_query_interop<P: Plugin + RunningPlugin>(f4se: *const ffi::F4SEInterface, info: *mut ffi::PluginInfo) -> bool {
     let plugin_info = P::info();
@@ -133,7 +148,7 @@ pub unsafe fn plugin_load_interop<P: Plugin + RunningPlugin>(f4se: *const ffi::F
 
         let plugin= P::create(plugin_handle, &create_context)?;
 
-        if let Err(_) = LOADED_PLUGIN.set(Box::new(RwLock::new(plugin))) {
+        if let Err(_) = LOADED_PLUGIN.set(Box::new(Mutex::new(plugin))) {
             return Err(anyhow!("Plugin was loaded more than once"));
         };
         let mut plugin = get_plugin_mut()?;
@@ -183,21 +198,14 @@ pub unsafe fn plugin_load_interop<P: Plugin + RunningPlugin>(f4se: *const ffi::F
     }
 }
 
-// fn get_plugin_ref() -> anyhow::Result<impl Deref<Target=dyn RunningPlugin>> {
-//     LOADED_PLUGIN.get()
-//         .ok_or_else(|| anyhow!("Plugin global not yet loaded"))?
-//         .read()
-//         .map_err(|_| anyhow!("Plugin global RwLock was poisoned"))
-// }
-
 fn get_plugin_mut() -> anyhow::Result<impl Deref<Target=dyn RunningPlugin> + DerefMut> {
     LOADED_PLUGIN.get()
         .ok_or_else(|| anyhow!("Plugin global not yet loaded"))?
-        .write()
-        .map_err(|_| anyhow!("Plugin global RwLock was poisoned"))
+        .lock()
+        .map_err(|_| anyhow!("Plugin global Mutex was poisoned"))
 }
 
-extern "C" fn register_papyrus_functions_interop(vm: *mut VirtualMachine) -> bool {
+extern "C" fn register_papyrus_functions_interop(vm: *mut IVirtualMachine) -> bool {
     let mut plugin = match get_plugin_mut() {
         Ok(plugin) => plugin,
         Err(e) => {
@@ -206,14 +214,18 @@ extern "C" fn register_papyrus_functions_interop(vm: *mut VirtualMachine) -> boo
         }
     };
 
-    plugin.register_papyrus_functions(vm);
+    let mut vm = VirtualMachine {
+        _inner: vm,
+    };
+
+    plugin.register_papyrus_functions(&mut vm);
 
     info!("Register Papyrus Functions succeeded");
 
     true
 }
 
-extern "C" fn message_interop(message: *mut F4SEMessage) {
+extern "C" fn message_interop(message: *mut ffi::F4SEMessage) {
     if message.is_null() {
         return;
     }
@@ -245,5 +257,57 @@ extern "C" fn message_interop(message: *mut F4SEMessage) {
         plugin.data_handler_ready();
 
         info!("GameDataReady succeeded");
+    }
+
+    if message_ty == ffi::F4SEMessageType::PreLoadGame as u32 {
+        let mut plugin = match get_plugin_mut() {
+            Ok(plugin) => plugin,
+            Err(e) => {
+                error!("Error trying to deliver PreLoadGame message: {e:?}");
+                return;
+            }
+        };
+        plugin.pre_load_save();
+
+        info!("PreLoadGame succeeded");
+    }
+
+    if message_ty == ffi::F4SEMessageType::PostLoadGame as u32 {
+        let mut plugin = match get_plugin_mut() {
+            Ok(plugin) => plugin,
+            Err(e) => {
+                error!("Error trying to deliver PostLoadGame message: {e:?}");
+                return;
+            }
+        };
+        plugin.post_load_save();
+
+        info!("PostLoadGame succeeded");
+    }
+
+    if message_ty == ffi::F4SEMessageType::PreSaveGame as u32 {
+        let mut plugin = match get_plugin_mut() {
+            Ok(plugin) => plugin,
+            Err(e) => {
+                error!("Error trying to deliver PreSaveGame message: {e:?}");
+                return;
+            }
+        };
+        plugin.pre_make_save();
+
+        info!("PreSaveGame succeeded");
+    }
+
+    if message_ty == ffi::F4SEMessageType::PostSaveGame as u32 {
+        let mut plugin = match get_plugin_mut() {
+            Ok(plugin) => plugin,
+            Err(e) => {
+                error!("Error trying to deliver PostSaveGame message: {e:?}");
+                return;
+            }
+        };
+        plugin.post_make_save();
+
+        info!("PostSaveGame succeeded");
     }
 }

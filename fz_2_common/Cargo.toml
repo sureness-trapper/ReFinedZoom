@@ -8,7 +8,9 @@ edition = "2021"
 [dependencies]
 bitcode = { version = "0.5.1", features = ["derive"] }
 serde = { version = "1.0.197", features = ["derive"] }
-toml = "0.8.12"
+toml = { version = "0.8.12", features = ["preserve_order"] }
+rust-ini = "0.21.0"
 anyhow = "1.0.81"
 tracing = "0.1.40"
 crossbeam-channel = "0.5.12"
+ahash = "0.8.11"

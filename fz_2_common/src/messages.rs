@@ -33,6 +33,19 @@ pub struct CameraData {
     pub fov_adjust_current: f32,
     pub fov_adjust_target: f32,
     pub fov_adjust_per_sec: f32,
+    pub fov_animator_adjust: f32,
+    pub actor_state: u64,
+    pub bow_zoomed_in: bool,
+    pub adjust_fov: bool,
+    pub rotation_input: [f32; 2],
+    pub pitch: f32,
+    pub rotation: [f32; 3],
+    pub world_rotate: [f32; 12],
+    pub local_rotate: [f32; 12],
+    pub zoom_input: f32,
+    pub iron_sigh_enabled: bool,
+    pub iron_sigh_zoom_input: f32,
+    pub state: u32,
 }
 
 impl CameraData {
@@ -65,6 +78,7 @@ pub struct ZoomData {
     pub form_type: u8,
     pub source_files_ptr: usize,
     pub multiplier: f32,
+    pub sighted_transition_seconds: f32,
     pub overlay: u32,
     pub image_space_modifier_form_id: u32,
     pub camera_offset: [f32; 3],
@@ -85,10 +99,16 @@ pub struct WeaponData {
     pub mod_info: Option<ModInfo>
 }
 
+#[derive(Clone, PartialEq, Debug, Decode, Encode)]
+pub struct ControlMapData {
+    pub context_priority_stack: Vec<i32>
+}
+
 #[derive(Clone, Debug, Decode, Encode)]
 pub enum ServerMessage {
     CameraDataUpdate((TimeStamp, CameraData)),
     WeaponDataUpdate((TimeStamp, WeaponData)),
+    ControlMap((TimeStamp, ControlMapData))
 }
 
 #[derive(Copy, Clone, Debug, Decode, Encode)]

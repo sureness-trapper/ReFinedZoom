@@ -7,8 +7,13 @@ use fz_2_common::messages::{ClientMessage, TimeStamp, WeaponData};
 use crate::DebugServerClient;
 use crate::history_data::HistoryData;
 
+struct Data {
+    zoom_multiplier: f32,
+    sighted_transition_seconds: f32,
+}
+
 pub struct WeaponDebugger {
-    data_history: HistoryData<f32>,
+    data_history: HistoryData<Data>,
     test: f32,
     swing: bool,
     test_t: Instant,
@@ -34,12 +39,15 @@ impl WeaponDebugger {
 
     pub fn update(&mut self, time_stamp: TimeStamp, weapon_data: WeaponData) {
         if let Some(zoom_data) = &weapon_data.zoom_data {
-            self.data_history.push(time_stamp, zoom_data.multiplier);
+            self.data_history.push(time_stamp, Data {
+                zoom_multiplier: zoom_data.multiplier,
+                sighted_transition_seconds: zoom_data.sighted_transition_seconds,
+            });
         }
         self.last_data = Some(weapon_data);
     }
 
-    fn add_row(&mut self, ui: &mut egui::Ui, debug_server: &DebugServerClient, name: &str, f: impl Fn(&f32) -> f64) {
+    fn add_row(&mut self, ui: &mut egui::Ui, debug_server: &DebugServerClient, name: &str, f: impl Fn(&Data) -> f64) {
         ui.add(egui::Label::new(name).selectable(false));
 
         ui.with_layout(Layout {
@@ -97,7 +105,8 @@ impl WeaponDebugger {
             .num_columns(9)
             .striped(true)
             .show(ui, |ui| {
-                self.add_row(ui, debug_server, "zoom_multiplier", |d| *d as f64);
+                self.add_row(ui, debug_server, "zoom_multiplier", |d| d.zoom_multiplier as f64);
+                self.add_row(ui, debug_server, "sighted_transition_seconds", |d| d.sighted_transition_seconds as f64);
                 // self.add_row(ui, "first_person_fov_setting", |d| d.first_person_fov_setting as f64);
                 // self.add_row(ui, "third_person_fov_setting", |d| d.third_person_fov_setting as f64);
                 // self.add_row(ui, "model_base_fov", |d| d.model_base_fov as f64);

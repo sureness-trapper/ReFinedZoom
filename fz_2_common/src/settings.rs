@@ -7,14 +7,25 @@ use tracing::error;
 
 #[derive(Copy, Clone, Serialize, Deserialize)]
 #[serde(default)]
+#[serde(rename_all = "PascalCase")]
 pub struct Settings {
-    pub debug_server_port: Option<u16>
+    pub debug_server_port: Option<u16>,
+    pub log_mod_lookup: bool,
+    pub log_config_set: bool,
+    pub log_user_settings: bool,
+    pub log_rule_engine: bool,
+    pub log_rule_engine_processing: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
             debug_server_port: None,
+            log_mod_lookup: false,
+            log_config_set: false,
+            log_user_settings: false,
+            log_rule_engine: false,
+            log_rule_engine_processing: false,
         }
     }
 }
@@ -23,7 +34,7 @@ impl Settings {
     const SETTINGS_PATH: &'static str = "Data/F4SE/Plugins/FineZoom2.toml";
 
     pub fn load_relative() -> anyhow::Result<Self> {
-        Self::load_inner(Self::SETTINGS_PATH, true)
+        Self::load_inner(Self::SETTINGS_PATH, false)
     }
 
     pub fn load_external() -> anyhow::Result<Self> {

@@ -1,15 +1,42 @@
+use std::ffi::CStr;
 use std::ptr::addr_of_mut;
 use std::sync::atomic::AtomicU32;
+use std::sync::OnceLock;
+
 use anyhow::anyhow;
+
 use struct_layout::struct_layout;
+
 use crate::address_library::AddressLibrary;
+use crate::ffi::SendMutPtr;
+use crate::ffi::tes_camera::{NiAVObject, NiNode};
+
+#[repr(C)]
+pub struct BSSimpleListNode<T> {
+    pub value: T,
+    pub next: *mut BSSimpleListNode<T>,
+}
+
+impl<T> BSSimpleListNode<T> {
+    pub fn collect(this: *mut BSSimpleListNode<T>) -> Vec<T> where T: Copy {
+        let mut result = Vec::new();
+
+        let mut ptr = this;
+        while !ptr.is_null() {
+            result.push(unsafe { (*ptr).value });
+            ptr = unsafe { (*ptr).next };
+        }
+
+        result
+    }
+}
 
 #[struct_layout(size = 0x28)]
 pub struct BGSKeyword {
     #[layout(offset = 0x00)]
     pub form: TESForm,
     #[layout(offset = 0x20)]
-    pub editor_id: BSFixedStringCS
+    pub editor_id: BSFixedString,
 }
 
 #[struct_layout(size = 0x20)]
@@ -23,14 +50,14 @@ pub struct BGSKeywordForm {
 #[struct_layout(size = 0x4)]
 pub struct BSIntrusiveRefCounted {
     #[layout(offset = 0x0)]
-    pub ref_count: AtomicU32 // Apparently uses SqtCast ?
+    pub ref_count: AtomicU32, // Apparently uses SqtCast ?
 }
 
 #[derive(Copy, Clone)]
 #[struct_layout(size = 0x4)]
 pub struct BSTDataBufferBlock {
     #[layout(offset = 0x0)]
-    _bit_field: u32
+    _bit_field: u32,
 }
 
 impl BSTDataBufferBlock {
@@ -46,7 +73,7 @@ impl BSTDataBufferBlock {
 #[derive(Copy, Clone)]
 pub struct BSTDataBuffer<const N: usize> {
     pub buffer: *mut u8,
-    pub size: u32
+    pub size: u32,
 }
 
 impl<const N: usize> BSTDataBuffer<N> {
@@ -66,7 +93,7 @@ impl<const N: usize> BSTDataBuffer<N> {
             }
 
             if block.get_id() == id {
-                return (block_ptr, offset)
+                return (block_ptr, offset);
             }
 
             offset += block.get_size();
@@ -78,12 +105,14 @@ impl<const N: usize> BSTDataBuffer<N> {
     pub fn get_buffer<T>(&self, id: u8) -> *mut [T] {
         let (block, offset) = self.get_block(id);
         if !block.is_null() {
-            unsafe { std::slice::from_raw_parts_mut(
-                self.buffer.offset(offset as isize).cast::<T>(),
-                (*block).get_size() as usize / std::mem::size_of::<T>()
-            )}
+            unsafe {
+                std::slice::from_raw_parts_mut(
+                    self.buffer.offset(offset as isize).cast::<T>(),
+                    (*block).get_size() as usize / std::mem::size_of::<T>(),
+                )
+            }
         } else {
-            &mut[][..] as *mut _
+            &mut [][..] as *mut _
         }
     }
 }
@@ -95,11 +124,12 @@ pub struct BSExtraData {
     #[layout(offset = 0x10)]
     pub flags: u16,
     #[layout(offset = 0x12)]
-    pub ty: u8
+    pub ty: u8,
 }
 
 impl BSExtraData {
-    pub const EXTRA_DATA_TYPE_NONE: u8 = 0; // BSExtraData
+    pub const EXTRA_DATA_TYPE_NONE: u8 = 0;
+    // BSExtraData
     pub const EXTRA_DATA_TYPE_OBJECT_INSTANCE: u8 = 53; // BGSObjectInstanceExtra
 }
 
@@ -110,7 +140,7 @@ pub struct BSStringPoolEntry {
     #[layout(offset = 0x08)]
     flags: u16,
     #[layout(offset = 0x10)]
-    right_or_length: *mut BSStringPoolEntry
+    right_or_length: *mut BSStringPoolEntry,
 }
 
 impl BSStringPoolEntry {
@@ -140,18 +170,50 @@ impl BSStringPoolEntry {
     pub fn is_shallow(flags: u16) -> bool {
         flags & Self::K_SHALLOW != 0
     }
+
+    pub fn get_entry(s: &CStr, case_sensitive: bool) -> *mut BSStringPoolEntry {
+        let loaded_fn = BS_STRING_POOL_GET_ENTRY_FN.get()
+            .expect("Need to Call load_bs_string_pool_get_entry_fn() before using BSStringPoolEntry::get_entry()");
+
+        let s = s.as_ptr();
+        let mut result = std::ptr::null_mut();
+        unsafe { loaded_fn(addr_of_mut!(result), s, case_sensitive) };
+        result
+    }
+}
+
+pub type BSStringPoolGetEntryFn = unsafe extern "C" fn (result: *mut *mut BSStringPoolEntry, string: *const std::ffi::c_char, case_sensitive: bool);
+
+pub static BS_STRING_POOL_GET_ENTRY_FN: OnceLock<BSStringPoolGetEntryFn> = OnceLock::new();
+
+pub fn load_bs_string_pool_get_entry_fn(address_library: &AddressLibrary) -> anyhow::Result<()> {
+    let ptr = address_library.get_ptr(507142)?;
+    let ptr = unsafe { std::mem::transmute::<_, BSStringPoolGetEntryFn>(ptr) };
+    let _ = BS_STRING_POOL_GET_ENTRY_FN.set(ptr);
+
+    Ok(())
 }
 
 #[struct_layout(size = 0x08)]
-pub struct BSFixedStringCS {
+pub struct BSFixedString {
     #[layout(offset = 0x00)]
-    pub data: *mut BSStringPoolEntry
+    pub data: SendMutPtr<BSStringPoolEntry>,
+}
+
+impl BSFixedString {
+    pub fn default() -> Self {
+        Self::new(SendMutPtr(std::ptr::null_mut()))
+    }
+
+    pub fn from_str(s: &CStr, case_sensitive: bool) -> Self {
+        Self::new(SendMutPtr(BSStringPoolEntry::get_entry(s, case_sensitive)))
+    }
 }
 
 #[struct_layout(size = 0x08)]
 pub struct BGSLocalizedString {
     #[layout(offset = 0x00)]
-    pub data: BSFixedStringCS
+    pub data: BSFixedString,
 }
 
 #[struct_layout(size = 0x10)]
@@ -164,6 +226,8 @@ pub struct TESFullName {
 pub struct TESFile {
     #[layout(offset = 0x70)]
     pub filename: [u8; 260],
+    #[layout(offset = 0x334)]
+    pub flags: u32,
     #[layout(offset = 0x370)]
     pub compile_index: u8,
     #[layout(offset = 0x372)]
@@ -180,8 +244,10 @@ pub struct TESFileCollection {
 
 #[struct_layout(size = 0x1020)]
 pub struct TESDataHandler {
+    #[layout(offset = 0x0FB0)]
+    pub files: BSSimpleListNode<*mut TESFile>,
     #[layout(offset = 0x0FC0)]
-    pub compiled_file_collection: TESFileCollection
+    pub compiled_file_collection: TESFileCollection,
 }
 
 impl TESDataHandler {
@@ -200,8 +266,8 @@ impl TESDataHandler {
 #[repr(C)]
 pub struct TESFormVTABLE {
     _0: [usize; 0x39],
-    pub get_form_editor_len: unsafe extern "C" fn (this: *mut TESForm) -> u32,
-    pub get_form_editor_id: unsafe extern "C" fn (this: *mut TESForm) -> *const std::ffi::c_char,
+    pub get_form_editor_len: unsafe extern "C" fn(this: *mut TESForm) -> u32,
+    pub get_form_editor_id: unsafe extern "C" fn(this: *mut TESForm) -> *const std::ffi::c_char,
 }
 
 impl TESFormVTABLE {
@@ -222,10 +288,14 @@ pub struct TESForm {
     #[layout(offset = 0x18)]
     pub in_game_form_flags: u16,
     #[layout(offset = 0x1A)]
-    pub form_type: u8
+    pub form_type: u8,
 }
 
-pub type GetFileFn = unsafe extern "C" fn (this: *mut TESForm, a_index: i32) -> *mut TESFile;
+impl TESForm {
+    pub const FORM_TYPE_ZOOM: u8 = 0x92;  // 92 ZOOM X BGSZoomData
+}
+
+pub type GetFileFn = unsafe extern "C" fn(this: *mut TESForm, a_index: i32) -> *mut TESFile;
 
 pub fn load_get_file_fn(address_library: &AddressLibrary) -> anyhow::Result<GetFileFn> {
     let ptr = address_library.get_ptr(1376557)?;
@@ -236,14 +306,14 @@ pub fn load_get_file_fn(address_library: &AddressLibrary) -> anyhow::Result<GetF
 #[derive(Copy, Clone)]
 pub struct BSTArrayHeapAllocator<T> {
     pub data: *mut T,
-    pub capacity: u32
+    pub capacity: u32,
 }
 
 #[repr(C)]
 #[derive(Copy, Clone)]
 pub struct BSTArray<T> {
     pub allocator: BSTArrayHeapAllocator<T>,
-    pub size: u32
+    pub size: u32,
 }
 
 impl<T> BSTArray<T> {
@@ -252,24 +322,35 @@ impl<T> BSTArray<T> {
             return &mut [][..] as *mut _;
         }
 
-        unsafe { std::slice::from_raw_parts_mut(
+        unsafe {
+            std::slice::from_raw_parts_mut(
                 self.allocator.data,
-                self.size as usize
-        ) as *mut _ }
+                self.size as usize,
+            ) as *mut _
+        }
     }
 }
 
 #[repr(C)]
 pub struct BSStaticArray<T> {
     pub data: *mut T,
-    pub size: u32
+    pub size: u32,
 }
 
+#[struct_layout(size = 0x450)]
+pub struct bhkCharacterController {
+    #[layout(offset = 0x334)]
+    pub pitch_angle: f32
+}
 
 #[struct_layout(size = 0x4C0)]
 pub struct MiddleHighProcessData {
+    #[layout(offset = 0x0B8)]
+    pub rotation: [f32; 3],
     #[layout(offset = 0x288)]
     pub equipped_items: BSTArray<EquippedItem>,
+    #[layout(offset = 0x3E0)]
+    pub char_controller: *mut bhkCharacterController
 }
 
 #[struct_layout(size = 0xE8)]
@@ -297,11 +378,12 @@ pub struct EquippedItem {
     #[layout(offset = 0x18)]
     pub equip_index: u32,
     #[layout(offset = 0x20)]
-    pub data: *mut std::ffi::c_void
+    pub data: *mut std::ffi::c_void,
 }
 
 
 #[struct_layout(size = 0x18)]
+#[derive(Copy, Clone)]
 pub struct BGSZoomDataInner {
     #[layout(offset = 0x00)]
     pub zoom_multiplier: f32,
@@ -314,13 +396,21 @@ pub struct BGSZoomDataInner {
 }
 
 #[struct_layout(size = 0x40)]
+#[derive(Copy, Clone)]
 pub struct BGSZoomData {
     #[layout(offset = 0x00)]
     pub form: TESForm,
     #[layout(offset = 0x20)]
     pub zoom_data: BGSZoomDataInner,
     #[layout(offset = 0x38)]
-    pub image_space_modifier: *mut std::ffi::c_void
+    pub image_space_modifier: *mut std::ffi::c_void,
+}
+
+#[struct_layout(size = 0x30)]
+#[derive(Copy, Clone)]
+pub struct RangedData {
+    #[layout(offset = 0x20)]
+    pub sighted_transition_seconds: f32,
 }
 
 #[struct_layout(size = 0x138)]
@@ -331,6 +421,8 @@ pub struct TESObjectWEAPData {
     pub keywords: *mut BGSKeywordForm,
     #[layout(offset = 0x90)]
     pub zoom_data: *mut BGSZoomData,
+    #[layout(offset = 0x98)]
+    pub ranged_data: *mut RangedData,
 }
 
 #[struct_layout(size = 0x300)]
@@ -346,7 +438,7 @@ pub struct TESObjectWEAP {
 #[struct_layout(size = 0x10)]
 pub struct TBO_InstanceData {
     #[layout(offset = 0x0)]
-    pub ref_counter: BSIntrusiveRefCounted
+    pub ref_counter: BSIntrusiveRefCounted,
 }
 
 #[struct_layout(size = 0x8)]
@@ -368,7 +460,7 @@ pub struct BGSObjectInstanceExtra {
     #[layout(offset = 0x18)]
     pub values: *mut BSTDataBuffer<1>,
     #[layout(offset = 0x20)]
-    pub item_index: u16
+    pub item_index: u16,
 }
 
 impl BGSObjectInstanceExtra {
@@ -383,7 +475,7 @@ pub struct BipedObject {
     #[layout(offset = 0x00)]
     pub parent: BGSObjectInstance,
     #[layout(offset = 0x10)]
-    pub mod_extra: *mut BGSObjectInstanceExtra
+    pub mod_extra: *mut BGSObjectInstanceExtra,
 }
 
 #[struct_layout(size = 0x1E58)]
@@ -396,8 +488,20 @@ impl BipedAnim {
     pub const WEAPON_GUN: usize = 41;
 }
 
+#[struct_layout(size = 0x10)]
+pub struct ActorState {
+    #[layout(offset = 0x08)]
+    pub bit_field: u64
+}
+
+impl ActorState {
+    pub const AIM_MASK: u64 = 0b00001100000000000000000000000000000000000000000000000;
+}
+
 #[struct_layout(size = 0x490)]
 pub struct Actor {
+    #[layout(offset = 0x128)]
+    pub actor_state: ActorState,
     #[layout(offset = 0x300)]
     pub current_process: *mut AIProcess,
     #[layout(offset = 0x428)]
@@ -406,8 +510,16 @@ pub struct Actor {
 
 #[struct_layout(size = 0xE10)]
 pub struct PlayerCharacter {
-    #[layout(offset = 0)]
-    pub actor: Actor
+    #[layout(offset = 0x000)]
+    pub actor: Actor,
+    #[layout(offset = 0xB70)]
+    pub first_person_biped_anim: *mut BipedAnim,
+    #[layout(offset = 0xB78)]
+    pub first_person_3d: *mut NiNode,
+    #[layout(offset = 0xB80)]
+    pub first_person_torso: *mut NiAVObject,
+    #[layout(offset = 0xB88)]
+    pub first_person_eye: *mut NiAVObject,
 }
 
 impl PlayerCharacter {

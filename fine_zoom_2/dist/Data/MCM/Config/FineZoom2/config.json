@@ -1,0 +1,531 @@
+{
+  "modName": "FineZoom2",
+  "displayName": "Fine Zoom 2",
+  "minMcmVersion": 1,
+  "content": [
+    {
+      "text": "General Settings",
+      "type": "section"
+    },
+    {
+      "id": "fZoomFactor:General",
+      "text": "Zoom Factor",
+      "type": "slider",
+      "help": "The amount the zoom level is multiplied by per zoom in or zoom out. Range: 0-2, Default: 1.1",
+      "valueOptions": {
+        "min": 1,
+        "max": 2,
+        "step": 0.001,
+        "sourceType": "ModSettingFloat"
+      },
+      "action": {
+        "type": "CallGlobalFunction",
+        "script": "FineZoom2",
+        "function": "SettingChanged"
+      }
+    },
+    {
+      "id": "fZoomRate:General",
+      "text": "Zoom Rate",
+      "type": "slider",
+      "help": "How many 'zooms' one actual 'zoom' counts as. Range: 0-5, Default: 1.0",
+      "valueOptions": {
+        "min": 0,
+        "max": 5,
+        "step": 0.05,
+        "sourceType": "ModSettingFloat"
+      },
+      "action": {
+        "type": "CallGlobalFunction",
+        "script": "FineZoom2",
+        "function": "SettingChanged"
+      }
+    },
+    {
+      "text": "The equation using the above looks like:",
+      "type": "text"
+    },
+    {
+      "text": "newZoom = oldZoom * pow(zoomFactor, zoomRate * inputDelta)",
+      "type": "text"
+    },
+    {
+      "text": "So if zoomFactor = 1 or if zoomRate = 0, then the zoom level will not change.",
+      "type": "text"
+    },
+    {
+      "id": "bResetZoomWhileNotScope:General",
+      "text": "Enable Reset Button While Not Scoped",
+      "type": "switcher",
+      "help": "Enables using the zoom reset button(s) while not scoped. Default: Off",
+      "valueOptions": {
+        "sourceType": "ModSettingBool"
+      },
+      "action": {
+        "type": "CallGlobalFunction",
+        "script": "FineZoom2",
+        "function": "SettingChanged"
+      }
+    }
+  ],
+  "pages": [
+    {
+      "pageDisplayName": "Keyboard Mouse Controls",
+      "content": [
+        {
+          "id": "bReversedScroll:Controls - Mouse",
+          "text": "Reverse Scroll Direction",
+          "type": "switcher",
+          "help": "Switches around the direction you zoom when you scroll. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "FZ2_ZoomReset",
+          "text": "Reset Zoom Hotkey",
+          "type": "hotkey",
+          "help": "This hotkey will reset the zoom level back to default",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
+          "id": "FZ2_ZoomReset_2",
+          "text": "Reset Zoom Hotkey 2",
+          "type": "hotkey",
+          "help": "A second hotkey for above",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
+          "id": "FZ2_ZoomIn",
+          "text": "Increase Zoom Hotkey",
+          "type": "hotkey",
+          "help": "This hotkey will increase the zoom level one step, the same as scroll wheel",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
+          "id": "FZ2_ZoomOut",
+          "text": "Decrease Zoom Hotkey",
+          "type": "hotkey",
+          "help": "This hotkey will decrease the zoom level one step, the same as scroll wheel",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
+          "id": "FZ2_ZoomIn_2",
+          "text": "Increase Zoom Hotkey 2",
+          "type": "hotkey",
+          "help": "A second hotkey for above",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
+          "id": "FZ2_ZoomOut_2",
+          "text": "Decrease Zoom Hotkey 2",
+          "type": "hotkey",
+          "help": "A second hotkey for above",
+          "valueOptions": {
+            "allowModifierKeys": true
+          }
+        },
+        {
+          "id": "FZ2_ZoomIn_Hold",
+          "text": "Increase Zoom Hotkey (Hold)",
+          "type": "hotkey",
+          "help": "This hotkey will increase the zoom level continuously while held",
+          "valueOptions": {
+            "allowModifierKeys": false
+          }
+        },
+        {
+          "id": "FZ2_ZoomOut_Hold",
+          "text": "Decrease Zoom Hotkey (Hold)",
+          "type": "hotkey",
+          "help": "This hotkey will decrease the zoom level continuously while held",
+          "valueOptions": {
+            "allowModifierKeys": false
+          }
+        },
+        {
+          "id": "fHotkeyHoldZoomFactor:Controls - Mouse",
+          "text": "Hold Hotkey Zoom Speed Factor",
+          "type": "slider",
+          "help": "A factor scaling the speed of zooming with with above hold hotkeys, on top of Zoom Rate. Range: 0-10, Default: 1.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 10,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "FZ2_PitchZoom",
+          "text": "Pitch Zoom Hotkey",
+          "type": "hotkey",
+          "help": "This hotkey will while held enable the `Pitch Zoom` mode, where you can zoom in and out by trying to look up and down.",
+          "valueOptions": {
+            "allowModifierKeys": false
+          }
+        },
+        {
+          "id": "FZ2_PanZoom",
+          "text": "Pan Zoom Hotkey",
+          "type": "hotkey",
+          "help": "This hotkey will while held enable the `Pan Zoom` mode, where you can zoom in and out by trying to look left and right.",
+          "valueOptions": {
+            "allowModifierKeys": false
+          }
+        },
+        {
+          "id": "bReversedPitchZoom:Controls - Mouse",
+          "text": "Reverse Pitch Zoom Direction",
+          "type": "switcher",
+          "help": "Switches around the direction you zoom when you use 'Pitch Zoom'. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "bReversedPanZoom:Controls - Mouse",
+          "text": "Reverse Pan Zoom Direction",
+          "type": "switcher",
+          "help": "Switches around the direction you zoom when you use 'Pan Zoom'. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPitchZoomFactor:Controls - Mouse",
+          "text": "Pitch Zoom Speed Factor",
+          "type": "slider",
+          "help": "A factor scaling the speed of zooming with above pitch zoom hotkey, on top of Zoom Rate. Range: 0-10, Default: 1.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 10,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPanZoomFactor:Controls - Mouse",
+          "text": "Pan Zoom Speed Factor",
+          "type": "slider",
+          "help": "A factor scaling the speed of zooming with above pan zoom hotkey, on top of Zoom Rate. Range: 0-10, Default: 1.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 10,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPitchMovementFactor:Controls - Mouse",
+          "text": "Pitch Zoom Camera Movement Factor",
+          "type": "slider",
+          "help": "A factor scaling how much the camera pitches while holding the above pitch zoom hotkey. Range: 0-1, Default: 0.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 1,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPanMovementFactor:Controls - Mouse",
+          "text": "Pan Zoom Camera Movement Factor",
+          "type": "slider",
+          "help": "A factor scaling how much the camera pans while holding the above pan zoom hotkey. Range: 0-1, Default: 0.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 1,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        }
+      ]
+    },
+    {
+      "pageDisplayName": "Controller Controls",
+      "content": [
+        {
+          "id": "fVDPadZoomFactor:Controls - Controller",
+          "text": "Up/Down D-Pad Zoom Speed Factor",
+          "type": "slider",
+          "help": "A factor scaling the speed of zooming with up & down D-Pad buttons, on top of Zoom Rate, use 0 to disable. Range: 0-10, Default: 1.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 10,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fHDPadZoomFactor:Controls - Controller",
+          "text": "Left/Right D-Pad Zoom Speed Factor",
+          "type": "slider",
+          "help": "A factor scaling the speed of zooming with up & down D-Pad buttons, on top of Zoom Rate, use 0 to disable. Range: 0-10, Default: 2.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 10,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "bReverseVDPadZoom:Controls - Controller",
+          "text": "Reverse Up/Down D-Pad Zoom",
+          "type": "switcher",
+          "help": "Reverses the direction you zoom with up/down on the D-Pad. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "bReverseHDPadZoom:Controls - Controller",
+          "text": "Reverse Left/Right D-Pad Zoom",
+          "type": "switcher",
+          "help": "Reverses the direction you zoom with left/right on the D-Pad. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "bDiscreteVDPadZoom:Controls - Controller",
+          "text": "Discrete Up/Down D-Pad Zoom",
+          "type": "switcher",
+          "help": "When enabled the up/down D-Pad buttons only change the zoom level on click, if disabled it changes continuously while held. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "bDiscreteHDPadZoom:Controls - Controller",
+          "text": "Discrete Left/Right D-Pad Zoom",
+          "type": "switcher",
+          "help": "When enabled the left/right D-Pad buttons only change the zoom level on click, if disabled it changes continuously while held. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "iControllerZoomResetButton:Controls - Controller",
+          "text": "Controller Zoom Reset Button",
+          "type": "stepper",
+          "help": "A button on the controller which will reset the zoom once pressed. Default: None",
+          "valueOptions": {
+            "options": ["None", "A", "B", "X", "Y", "Left Button", "Right Button", "Start", "Select", "Mode", "Left Stick", "Right Stick", "DPad Up", "DPad Right", "DPad Down", "DPad Left"],
+            "sourceType": "ModSettingInt"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "iControllerPitchZoomButton:Controls - Controller",
+          "text": "Controller Pitch Zoom Button",
+          "type": "stepper",
+          "help": "A button on the controller which will while held enable the `Pitch Zoom` mode, where you can zoom in and out by trying to look up and down. Default: None",
+          "valueOptions": {
+            "options": ["None", "A", "B", "X", "Y", "Left Button", "Right Button", "Start", "Select", "Mode", "Left Stick", "Right Stick", "DPad Up", "DPad Right", "DPad Down", "DPad Left"],
+            "sourceType": "ModSettingInt"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "iControllerPanZoomButton:Controls - Controller",
+          "text": "Controller Pan Zoom Button",
+          "type": "stepper",
+          "help": "A button on the controller which will while held enable the `Pan Zoom` mode, where you can zoom in and out by trying to look left and right. Default: None",
+          "valueOptions": {
+            "options": ["None", "A", "B", "X", "Y", "Left Button", "Right Button", "Start", "Select", "Mode", "Left Stick", "Right Stick", "DPad Up", "DPad Right", "DPad Down", "DPad Left"],
+            "sourceType": "ModSettingInt"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "bReversedPitchZoom:Controls - Controller",
+          "text": "Reverse Pitch Zoom Direction",
+          "type": "switcher",
+          "help": "Switches around the direction you zoom when you use 'Pitch Zoom'. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "bReversedPanZoom:Controls - Controller",
+          "text": "Reverse Pan Zoom Direction",
+          "type": "switcher",
+          "help": "Switches around the direction you zoom when you use 'Pan Zoom'. Default: Off",
+          "valueOptions": {
+            "sourceType": "ModSettingBool"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPitchZoomFactor:Controls - Controller",
+          "text": "Pitch Zoom Speed Factor",
+          "type": "slider",
+          "help": "A factor scaling the speed of zooming with above pitch zoom hotkey, on top of Zoom Rate. Range: 0-10, Default: 1.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 10,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPanZoomFactor:Controls - Controller",
+          "text": "Pan Zoom Speed Factor",
+          "type": "slider",
+          "help": "A factor scaling the speed of zooming with above pan zoom hotkey, on top of Zoom Rate. Range: 0-10, Default: 1.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 10,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPitchMovementFactor:Controls - Controller",
+          "text": "Pitch Zoom Camera Movement Factor",
+          "type": "slider",
+          "help": "A factor scaling how much the camera pitches while holding the above pitch zoom hotkey. Range: 0-1, Default: 0.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 1,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        },
+        {
+          "id": "fPanMovementFactor:Controls - Controller",
+          "text": "Pan Zoom Camera Movement Factor",
+          "type": "slider",
+          "help": "A factor scaling how much the camera pans while holding the above pan zoom hotkey. Range: 0-1, Default: 0.0",
+          "valueOptions": {
+            "min": 0,
+            "max": 1,
+            "step": 0.005,
+            "sourceType": "ModSettingFloat"
+          },
+          "action": {
+            "type": "CallGlobalFunction",
+            "script": "FineZoom2",
+            "function": "SettingChanged"
+          }
+        }
+      ]
+    }
+  ]
+}

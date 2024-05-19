@@ -5,11 +5,13 @@ use eframe::Frame;
 use egui::{Context, Layout};
 use tracing::{error, info, Level};
 use tracing_subscriber::FmtSubscriber;
-use camera::CameraDebugger;
 
+use camera::CameraDebugger;
+use fz_2_common::config::{ConfigFileData, ConfigRule, ConfigSet};
 use fz_2_common::message_handler::MessageHandler;
-use fz_2_common::messages::{ClientMessage, ServerMessage};
+use fz_2_common::messages::{ClientMessage, ControlMapData, ServerMessage};
 use fz_2_common::settings::Settings;
+
 use crate::weapon::WeaponDebugger;
 
 mod history_data;
@@ -32,6 +34,7 @@ struct RemoteDebugger {
     was_terminated: bool,
     camera: CameraDebugger,
     weapon: WeaponDebugger,
+    context_priority_stack: Vec<i32>,
 }
 
 impl RemoteDebugger {
@@ -44,6 +47,8 @@ impl RemoteDebugger {
                 panic!("Failed to load plugin settings: {e:?}");
             }
         };
+
+        let _ = dbg!(ConfigSet::load_external());
 
         let connection_port = match settings.debug_server_port {
             Some(connection_port) => connection_port,
@@ -68,6 +73,7 @@ impl RemoteDebugger {
             was_terminated: false,
             camera: CameraDebugger::default(),
             weapon: WeaponDebugger::new(),
+            context_priority_stack: vec![],
         }
     }
 }
@@ -81,6 +87,13 @@ impl eframe::App for RemoteDebugger {
                 }
                 ServerMessage::WeaponDataUpdate((time_stamp, data)) => {
                     self.weapon.update(time_stamp, data);
+                }
+                ServerMessage::ControlMap((_, data)) => {
+                    match data {
+                        ControlMapData { context_priority_stack } => {
+                            self.context_priority_stack = context_priority_stack;
+                        }
+                    }
                 }
             }
         }
@@ -121,14 +134,23 @@ impl eframe::App for RemoteDebugger {
                     cross_align: egui::Align::Min,
                     cross_justify: true,
                 }, |ui| {
-                    ui.add_enabled_ui(connected, |ui| {
-                        egui::CollapsingHeader::new("Camera Data")
-                            .default_open(true)
-                            .show(ui, |ui| self.camera.show(ui));
-                        egui::CollapsingHeader::new("Weapon Data")
-                            .default_open(true)
-                            .show(ui, |ui| self.weapon.show(ui, &self.client));
-                    });
+                    egui::ScrollArea::new([true, true])
+                        .show(ui, |ui| {
+                            ui.add_enabled_ui(connected, |ui| {
+                                egui::CollapsingHeader::new("Camera Data")
+                                    .default_open(true)
+                                    .show(ui, |ui| self.camera.show(ui));
+                                egui::CollapsingHeader::new("Control Map Data")
+                                    .default_open(true)
+                                    .show(ui, |ui| {
+                                        ui.label("ContextPriorityStack:");
+                                        ui.label(format!("{:?}", self.context_priority_stack));
+                                    });
+                                egui::CollapsingHeader::new("Weapon Data")
+                                    .default_open(true)
+                                    .show(ui, |ui| self.weapon.show(ui, &self.client));
+                            });
+                        });
                 });
             });
 
