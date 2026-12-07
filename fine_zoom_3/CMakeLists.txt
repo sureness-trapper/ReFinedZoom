@@ -34,6 +34,8 @@ add_library(
 	SHARED
 	src/PCH.h
 	src/main.cpp
+	src/ZoomController.h
+	src/ZoomController.cpp
 )
 
 target_compile_features(${PROJECT_NAME} PRIVATE cxx_std_20)
