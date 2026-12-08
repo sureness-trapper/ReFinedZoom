@@ -8,6 +8,7 @@
 #include "NodeDebugUI.h"
 #include "RE/Bethesda/MenuControls.h"
 #include "RE/Bethesda/PlayerControls.h"
+#include "RE/Bethesda/TESCamera.h"
 
 namespace FineZoom3
 {
@@ -21,10 +22,9 @@ namespace FineZoom3
 		constexpr float kMinimumZoomRatio = 1.0F;
 		constexpr float kMaximumZoomRatio = 4.0F;
 		constexpr float kMinimumZoomMultiplier = 3.0F;
-		constexpr float kReticleOffsetFitScale = 19.2218F;
-		constexpr float kReticleOffsetFitShift = 3.2084F;
-		constexpr float kReticleOffsetFitMinMultiplier = 1.5F;
-		constexpr float kReticleOffsetFitMaxMultiplier = 50.0F;
+		constexpr float kPi = 3.14159265358979323846F;
+		constexpr float kRadiansToDegrees = 180.0F / kPi;
+		constexpr float kFovComparisonTolerance = 0.001F;
 
 		struct EquippedWeapon
 		{
@@ -39,10 +39,19 @@ namespace FineZoom3
 			std::uint32_t weaponFormID{ 0 };
 			RE::BGSZoomData* zoomData{ nullptr };
 			float originalMultiplier{ 0.0F };
-			float originalCameraOffsetY{ 0.0F };
 			float currentMultiplier{ 0.0F };
 			float minimumMultiplier{ 0.0F };
 			float maximumMultiplier{ 0.0F };
+			float originalModelFov{ 0.0F };
+			float lastModelFov{ 0.0F };
+			float modelFovExitStartAdjust{ 0.0F };
+			bool modelFovBaselineCaptured{ false };
+			bool modelFovAdjusted{ false };
+			bool modelFovScopeActive{ false };
+			bool modelFovScopeEntered{ false };
+			bool modelFovExiting{ false };
+			bool modelFovZoomTransition{ false };
+			bool modelFovPendingRestore{ false };
 		};
 
 		ZoomState g_zoomState;
@@ -65,24 +74,30 @@ namespace FineZoom3
 			return std::nullopt;
 		}
 
-		float CalculateReticleOffsetY(
-			float a_originalOffsetY,
-			float a_currentMultiplier,
-			float a_originalMultiplier)
+		float CalculateFovAdjustForZoom(float a_worldFov, float a_zoomMultiplier)
 		{
-			// Anchor the measured curve at each weapon's unmodified zoom and offset.
-			const float currentMultiplier = std::clamp(
-				a_currentMultiplier,
-				kReticleOffsetFitMinMultiplier,
-				kReticleOffsetFitMaxMultiplier);
-			const float originalMultiplier = std::clamp(
-				a_originalMultiplier,
-				kReticleOffsetFitMinMultiplier,
-				kReticleOffsetFitMaxMultiplier);
-			return a_originalOffsetY -
-				kReticleOffsetFitScale *
-					std::log((currentMultiplier + kReticleOffsetFitShift) /
-						(originalMultiplier + kReticleOffsetFitShift));
+			const float halfFovRadians = a_worldFov * (kPi / 360.0F);
+			return 2.0F * std::atan(std::tan(halfFovRadians) / a_zoomMultiplier) *
+					kRadiansToDegrees -
+				a_worldFov;
+		}
+
+		bool WithinFovError(float a_target, float a_value)
+		{
+			return a_value == a_target ||
+				std::abs(a_value - a_target) < kFovComparisonTolerance * std::abs(a_target);
+		}
+
+		void RestoreModelFov()
+		{
+			if (!g_zoomState.modelFovAdjusted || !g_zoomState.modelFovBaselineCaptured) {
+				return;
+			}
+			if (auto* playerCamera = RE::PlayerCamera::GetSingleton();
+				playerCamera && std::abs(playerCamera->firstPersonFOV - g_zoomState.lastModelFov) <=
+					kFovComparisonTolerance) {
+				playerCamera->firstPersonFOV = g_zoomState.originalModelFov;
+			}
 		}
 
 		EquippedWeapon GetEquippedWeapon()
@@ -166,18 +181,34 @@ namespace FineZoom3
 		{
 			if (g_zoomState.zooming && g_zoomState.zoomData) {
 				g_zoomState.zoomData->zoomData.fovMult = g_zoomState.originalMultiplier;
-				g_zoomState.zoomData->zoomData.cameraOffset.y = g_zoomState.originalCameraOffsetY;
 				logger::info(
-					"Restored weapon 0x{:08X} zoom multiplier to {:.4f} and cameraOffset.y to {:.4f}",
+					"Restored weapon 0x{:08X} zoom multiplier to {:.4f}",
 					g_zoomState.weaponFormID,
-					g_zoomState.originalMultiplier,
-					g_zoomState.originalCameraOffsetY);
+					g_zoomState.originalMultiplier);
 			}
+			if (g_zoomState.modelFovAdjusted && g_zoomState.modelFovScopeActive) {
+				if (auto* playerCamera = RE::PlayerCamera::GetSingleton();
+					playerCamera && playerCamera->fovAdjustTarget == 0.0F &&
+					playerCamera->fovAdjustCurrent != 0.0F) {
+					g_zoomState.aiming = false;
+					g_zoomState.zooming = false;
+					g_zoomState.zoomData = nullptr;
+					g_zoomState.modelFovPendingRestore = true;
+					g_zoomState.modelFovExiting = true;
+					g_zoomState.modelFovExitStartAdjust = playerCamera->fovAdjustCurrent;
+					return;
+				}
+			}
+			RestoreModelFov();
 			g_zoomState = {};
 		}
 
 		void BeginAiming(const EquippedWeapon& a_weapon)
 		{
+			if (g_zoomState.modelFovPendingRestore) {
+				RestoreModelFov();
+				g_zoomState = {};
+			}
 			g_zoomState.aiming = true;
 			if (a_weapon.form) {
 				g_zoomState.weaponFormID = a_weapon.form->GetFormID();
@@ -206,25 +237,112 @@ namespace FineZoom3
 
 			g_zoomState.zoomData = zoomData;
 			g_zoomState.originalMultiplier = originalMultiplier;
-			g_zoomState.originalCameraOffsetY = zoomData->zoomData.cameraOffset.y;
 			g_zoomState.minimumMultiplier = originalMultiplier * kMinimumZoomRatio;
 			g_zoomState.maximumMultiplier = originalMultiplier * kMaximumZoomRatio;
 			g_zoomState.currentMultiplier = g_zoomState.minimumMultiplier;
 			g_zoomState.zooming = true;
 
+			if (auto* playerCamera = RE::PlayerCamera::GetSingleton();
+				playerCamera && std::isfinite(playerCamera->firstPersonFOV)) {
+				g_zoomState.originalModelFov = playerCamera->firstPersonFOV;
+				g_zoomState.lastModelFov = playerCamera->firstPersonFOV;
+				g_zoomState.modelFovBaselineCaptured = true;
+			}
+
 			zoomData->zoomData.fovMult = g_zoomState.currentMultiplier;
-			zoomData->zoomData.cameraOffset.y = CalculateReticleOffsetY(
-				g_zoomState.originalCameraOffsetY,
-				g_zoomState.currentMultiplier,
-				g_zoomState.originalMultiplier);
 			logger::info(
-				"Scroll zoom active: multiplier {:.4f} (range {:.4f}..{:.4f}), "
-				"calculated cameraOffset.y={:.4f}",
+				"Scroll zoom active: multiplier {:.4f} (range {:.4f}..{:.4f})",
 				g_zoomState.currentMultiplier,
 				g_zoomState.minimumMultiplier,
-				g_zoomState.maximumMultiplier,
-				zoomData->zoomData.cameraOffset.y);
+				g_zoomState.maximumMultiplier);
 			spdlog::default_logger()->flush();
+		}
+
+		void UpdateModelFov()
+		{
+			if ((!g_zoomState.zooming || !g_zoomState.zoomData) &&
+				!g_zoomState.modelFovPendingRestore) {
+				return;
+			}
+
+			auto* playerCamera = RE::PlayerCamera::GetSingleton();
+			if (!playerCamera ||
+				!std::isfinite(playerCamera->worldFOV) ||
+				playerCamera->worldFOV <= 0.0F ||
+				playerCamera->worldFOV >= 180.0F ||
+				!std::isfinite(playerCamera->fovAdjustCurrent) ||
+				!std::isfinite(playerCamera->fovAdjustTarget)) {
+				return;
+			}
+
+			if (!g_zoomState.modelFovBaselineCaptured) {
+				if (!std::isfinite(playerCamera->firstPersonFOV)) {
+					return;
+				}
+				g_zoomState.originalModelFov = playerCamera->firstPersonFOV;
+				g_zoomState.lastModelFov = playerCamera->firstPersonFOV;
+				g_zoomState.modelFovBaselineCaptured = true;
+			} else if (std::abs(playerCamera->firstPersonFOV - g_zoomState.lastModelFov) >
+					kFovComparisonTolerance) {
+				g_zoomState.originalModelFov = playerCamera->firstPersonFOV;
+			}
+
+			const float currentAdjust = playerCamera->fovAdjustCurrent;
+			const float targetAdjust = playerCamera->fovAdjustTarget;
+			float scopeFraction = 0.0F;
+			float nextAdjust = currentAdjust;
+
+			if (targetAdjust != 0.0F) {
+				g_zoomState.modelFovScopeActive = true;
+				g_zoomState.modelFovExiting = false;
+				if (g_zoomState.modelFovScopeEntered) {
+					scopeFraction = 1.0F;
+					if (g_zoomState.modelFovZoomTransition) {
+						nextAdjust = CalculateFovAdjustForZoom(
+							playerCamera->worldFOV,
+							g_zoomState.currentMultiplier);
+						if (WithinFovError(nextAdjust, currentAdjust)) {
+							g_zoomState.modelFovZoomTransition = false;
+						}
+					}
+				} else if (WithinFovError(targetAdjust, currentAdjust)) {
+					g_zoomState.modelFovScopeEntered = true;
+					scopeFraction = 1.0F;
+				} else {
+					scopeFraction = std::clamp(currentAdjust / targetAdjust, 0.0F, 1.0F);
+				}
+			} else if (g_zoomState.modelFovScopeActive && currentAdjust != 0.0F) {
+				if (!g_zoomState.modelFovExiting) {
+					g_zoomState.modelFovExitStartAdjust = currentAdjust;
+					g_zoomState.modelFovExiting = true;
+				}
+				if (g_zoomState.modelFovExitStartAdjust != 0.0F) {
+					scopeFraction = std::clamp(
+						currentAdjust / g_zoomState.modelFovExitStartAdjust, 0.0F, 1.0F);
+				}
+			} else {
+				g_zoomState.modelFovScopeActive = false;
+				g_zoomState.modelFovScopeEntered = false;
+				g_zoomState.modelFovExiting = false;
+				g_zoomState.modelFovZoomTransition = false;
+			}
+
+			const float baseFovAdjust = CalculateFovAdjustForZoom(
+				playerCamera->worldFOV,
+				g_zoomState.originalMultiplier);
+			const float adjustedModelFov = g_zoomState.originalModelFov -
+				(nextAdjust - baseFovAdjust);
+			const float modelFov = g_zoomState.originalModelFov * (1.0F - scopeFraction) +
+				adjustedModelFov * scopeFraction;
+			if (std::isfinite(modelFov)) {
+				playerCamera->firstPersonFOV = modelFov;
+				g_zoomState.lastModelFov = modelFov;
+				g_zoomState.modelFovAdjusted = scopeFraction > 0.0F;
+				if (g_zoomState.modelFovPendingRestore && targetAdjust == 0.0F &&
+					currentAdjust == 0.0F) {
+					g_zoomState = {};
+				}
+			}
 		}
 
 		void UpdateAiming()
@@ -268,16 +386,11 @@ namespace FineZoom3
 
 			g_zoomState.currentMultiplier = nextMultiplier;
 			g_zoomState.zoomData->zoomData.fovMult = nextMultiplier;
-			const float newCameraOffsetY = CalculateReticleOffsetY(
-				g_zoomState.originalCameraOffsetY,
-				nextMultiplier,
-				g_zoomState.originalMultiplier);
-			g_zoomState.zoomData->zoomData.cameraOffset.y = newCameraOffsetY;
+			g_zoomState.modelFovZoomTransition = true;
 			logger::info(
-				"Weapon 0x{:08X}: zoom multiplier={:.4f}, calculated cameraOffset.y={:.4f}",
+				"Weapon 0x{:08X}: zoom multiplier={:.4f}",
 				g_zoomState.weaponFormID,
-				nextMultiplier,
-				newCameraOffsetY);
+				nextMultiplier);
 			spdlog::default_logger()->flush();
 		}
 
@@ -346,6 +459,7 @@ namespace FineZoom3
 			void PerFrameUpdate() override
 			{
 				UpdateAiming();
+				UpdateModelFov();
 			}
 		};
 	}
@@ -384,5 +498,7 @@ namespace FineZoom3
 	void ResetZoomState()
 	{
 		EndAiming();
+		RestoreModelFov();
+		g_zoomState = {};
 	}
 }

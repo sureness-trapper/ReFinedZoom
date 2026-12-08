@@ -3,7 +3,7 @@
 A Fallout 4 F4SE plugin using standard CommonLibF4. While aiming through iron
 sights, the mouse wheel adjusts the equipped weapon's zoom multiplier. The
 plugin logs a bounded snapshot when aiming begins and restores the original
-multiplier and camera offset when aiming ends.
+multiplier when aiming ends.
 
 Press F6 to open the PrismaUI node debugger. It scans the first-person scene
 tree returned by `player->Get3D(true)`, logs whether it matches
@@ -21,12 +21,11 @@ process lifetime to avoid cross-heap destruction during scene-tree teardown.
 
 The behavior uses a 0.5 multiplier step, a range from the configured minimum
 to maximum ratio of the original zoom multiplier, and a minimum supported
-multiplier of 3.0. The reticle's `cameraOffset.y` uses a baseline-relative
-logarithmic fit based on in-game measurements, preserving each weapon's
-default zoom multiplier and offset. The fit is clamped to the measured
-multiplier range of 1.5 to 50, and the calculated offset is logged on each
-wheel change. Zoom adjustments are temporary and are not yet persisted between aiming
-sessions or saves.
+multiplier of 3.0. While scoped, model FOV compensation follows FineZoom2's
+`model_base_fov` approach using the camera's world FOV and current scope FOV
+adjustment. FineZoom3 does not modify the weapon's `cameraOffset.y`. Zoom
+adjustments are temporary and are not yet persisted between aiming sessions or
+saves.
 
 ## Build
 
