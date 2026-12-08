@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <optional>
 
+#include "NodeDebugUI.h"
+#include "RE/Bethesda/MenuControls.h"
 #include "RE/Bethesda/PlayerControls.h"
 
 namespace FineZoom3
@@ -14,6 +16,7 @@ namespace FineZoom3
 		constexpr std::uint32_t kMaxAimSnapshots = 16;
 		constexpr std::int32_t kMouseWheelUp = 0x800;
 		constexpr std::int32_t kMouseWheelDown = 0x900;
+		constexpr std::int32_t kVirtualKeyF6 = 0x75;
 		constexpr float kZoomStep = 0.5F;
 		constexpr float kMinimumZoomRatio = 1.0F;
 		constexpr float kMaximumZoomRatio = 4.0F;
@@ -44,6 +47,7 @@ namespace FineZoom3
 
 		ZoomState g_zoomState;
 		RE::PlayerInputHandler* g_inputHandler{ nullptr };
+		bool g_nodeDebugInputHandlerInstalled{ false };
 		std::uint32_t g_aimSnapshotCount{ 0 };
 		bool g_snapshotLimitWarningLogged{ false };
 
@@ -277,6 +281,30 @@ namespace FineZoom3
 			spdlog::default_logger()->flush();
 		}
 
+		class NodeDebugInputHandler final :
+			public RE::BSInputEventUser
+		{
+		public:
+			bool ShouldHandleEvent(const RE::InputEvent* a_event) override
+			{
+				return a_event &&
+					a_event->eventType == RE::INPUT_EVENT_TYPE::kButton &&
+					a_event->device == RE::INPUT_DEVICE::kKeyboard;
+			}
+
+			void HandleEvent(const RE::ButtonEvent* a_event) override
+			{
+				if (!a_event || !a_event->JustPressed() || a_event->idCode != kVirtualKeyF6) {
+					return;
+				}
+				logger::info("F6 received by FineZoom3 node debugger input handler");
+				spdlog::default_logger()->flush();
+				NodeDebugUI::Toggle();
+			}
+		};
+
+		NodeDebugInputHandler g_nodeDebugInputHandler;
+
 		class ScrollZoomInputHandler final :
 			public RE::PlayerInputHandler
 		{
@@ -294,7 +322,11 @@ namespace FineZoom3
 
 			void HandleEvent(const RE::ButtonEvent* a_event) override
 			{
-				if (!a_event || !a_event->JustPressed() || *a_event->device != RE::INPUT_DEVICE::kMouse) {
+				if (!a_event || !a_event->JustPressed()) {
+					return;
+				}
+
+				if (*a_event->device != RE::INPUT_DEVICE::kMouse) {
 					return;
 				}
 
@@ -320,22 +352,33 @@ namespace FineZoom3
 
 	bool InstallInputHandler()
 	{
-		if (g_inputHandler) {
-			return true;
+		bool success = true;
+		if (!g_inputHandler) {
+			auto* playerControls = RE::PlayerControls::GetSingleton();
+			if (!playerControls) {
+				logger::error("Cannot install scroll zoom: PlayerControls singleton is unavailable");
+				success = false;
+			} else {
+				g_inputHandler = new ScrollZoomInputHandler(playerControls->data);
+				playerControls->RegisterHandler(g_inputHandler);
+				logger::info("FineZoom3 scroll input handler registered");
+			}
 		}
 
-		auto* playerControls = RE::PlayerControls::GetSingleton();
-		if (!playerControls) {
-			logger::error("Cannot install scroll zoom: PlayerControls singleton is unavailable");
-			spdlog::default_logger()->flush();
-			return false;
+		if (!g_nodeDebugInputHandlerInstalled) {
+			auto* menuControls = RE::MenuControls::GetSingleton();
+			if (!menuControls) {
+				logger::error("Cannot install node debugger hotkey: MenuControls singleton is unavailable");
+				success = false;
+			} else {
+				menuControls->handlers.push_back(std::addressof(g_nodeDebugInputHandler));
+				g_nodeDebugInputHandlerInstalled = true;
+				logger::info("FineZoom3 node debugger input handler registered with MenuControls");
+			}
 		}
 
-		g_inputHandler = new ScrollZoomInputHandler(playerControls->data);
-		playerControls->RegisterHandler(g_inputHandler);
-		logger::info("FineZoom3 scroll input handler registered");
 		spdlog::default_logger()->flush();
-		return true;
+		return success;
 	}
 
 	void ResetZoomState()
