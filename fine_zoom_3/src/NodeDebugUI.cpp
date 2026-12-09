@@ -585,7 +585,7 @@ namespace FineZoom3::NodeDebugUI
 				ImGuiMCP::ImGuiCond_FirstUseEver);
 
 			bool open = true;
-			ImGuiMCP::Begin("FineZoom3 Node Debugger##FineZoom3", &open, 0);
+			ImGuiMCP::Begin("Scroll Zoom ReFined Node Debugger##FineZoom3", &open, 0);
 			RenderContent();
 			ImGuiMCP::End();
 			if (!open && g_window) {
@@ -614,11 +614,11 @@ namespace FineZoom3::NodeDebugUI
 			return;
 		}
 
-		F4SEMenuFramework::SetSection("FineZoom3");
+		F4SEMenuFramework::SetSection("Scroll Zoom ReFined");
 		F4SEMenuFramework::AddSectionItem("Node Debugger", RenderContent);
 		g_window = F4SEMenuFramework::AddWindow(RenderWindow, true);
-		F4SEMenuFramework::Hotkeys::Register("FineZoom3.NodeDebugger", DIK::F6, OnHotkey);
-		logger::info("Registered FineZoom3 node debugger with F4SE Menu Framework");
+		F4SEMenuFramework::Hotkeys::Register("ScrollZoomReFined.NodeDebugger", DIK::F6, OnHotkey);
+		logger::info("Registered Scroll Zoom ReFined node debugger with F4SE Menu Framework");
 		spdlog::default_logger()->flush();
 	}
 

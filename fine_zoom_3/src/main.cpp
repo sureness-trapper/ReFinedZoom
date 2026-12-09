@@ -30,7 +30,7 @@ extern "C"
 	DLLEXPORT constinit F4SEPluginVersionData F4SEPlugin_Version{
 		1,
 		1,
-		"fine_zoom_3",
+		"Scroll Zoom ReFined",
 		"",
 		0,
 		0,
@@ -54,14 +54,14 @@ namespace
 			if (!g_gameDataReadyTaskQueued) {
 				const auto* task = F4SE::GetTaskInterface();
 				if (!task) {
-					logger::error("Cannot initialize FineZoom3: F4SE task interface is unavailable");
+					logger::error("Cannot initialize Scroll Zoom ReFined: F4SE task interface is unavailable");
 					spdlog::default_logger()->flush();
 					break;
 				}
 
 				g_gameDataReadyTaskQueued = true;
 				task->AddTask([] {
-					logger::info("Initializing FineZoom3 on the game thread");
+					logger::info("Initializing Scroll Zoom ReFined on the game thread");
 					FineZoom3::InstallInputHandler();
 					spdlog::default_logger()->flush();
 				});
@@ -89,9 +89,9 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
 	F4SE::PluginInfo* a_info)
 {
 	a_info->infoVersion = F4SE::PluginInfo::kVersion;
-	a_info->name = "fine_zoom_3";
+	a_info->name = "Scroll Zoom ReFined";
 	a_info->version = 1;
-	logger::info("fine_zoom_3: F4SE Query");
+	logger::info("Scroll Zoom ReFined: F4SE Query");
 
 	if (a_f4se->IsEditor()) {
 		logger::critical("Loaded in Creation Kit; refusing to load");
@@ -99,7 +99,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
 	}
 
 	if (a_f4se->F4SEVersion() < REL::Version{ 0, 6, 23, 0 }) {
-		logger::critical("FineZoom3 requires F4SE 0.6.23 or newer");
+		logger::critical("Scroll Zoom ReFined requires F4SE 0.6.23 or newer");
 		return false;
 	}
 
@@ -107,7 +107,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
 	if (runtime != REL::Version{ 1, 10, 163, 0 } &&
 		runtime != REL::Version{ 1, 11, 240, 0 }) {
 		logger::critical(
-			"Unsupported runtime {}; FineZoom3 supports Fallout 4 1.10.163 and 1.11.240",
+			"Unsupported runtime {}; Scroll Zoom ReFined supports Fallout 4 1.10.163 and 1.11.240",
 			runtime.string());
 		return false;
 	}
@@ -136,6 +136,6 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f
 		return false;
 	}
 
-	logger::info("fine_zoom_3: F4SE Load succeeded");
+	logger::info("Scroll Zoom ReFined: F4SE Load succeeded");
 	return true;
 }

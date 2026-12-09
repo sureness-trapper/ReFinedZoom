@@ -138,7 +138,7 @@ namespace FineZoom3
 			std::uint32_t a_snapshotNumber,
 			const EquippedWeapon& a_weapon)
 		{
-			logger::info("FineZoom3 aiming snapshot {} (zoom multiplier may be adjusted)", a_snapshotNumber);
+			logger::info("Scroll Zoom ReFined aiming snapshot {} (zoom multiplier may be adjusted)", a_snapshotNumber);
 
 			if (!a_weapon.form) {
 				logger::info("Equipped gun: none");
@@ -470,7 +470,7 @@ namespace FineZoom3
 			} else {
 				g_updateHandler = new ZoomUpdateHandler(playerControls->data);
 				playerControls->RegisterHandler(g_updateHandler);
-				logger::info("FineZoom3 zoom update handler registered with PlayerControls");
+				logger::info("Scroll Zoom ReFined zoom update handler registered with PlayerControls");
 			}
 		}
 
@@ -482,7 +482,7 @@ namespace FineZoom3
 			} else {
 				menuControls->handlers.push_back(std::addressof(g_nodeDebugInputHandler));
 				g_nodeDebugInputHandlerInstalled = true;
-				logger::info("FineZoom3 node debugger input handler registered with MenuControls");
+				logger::info("Scroll Zoom ReFined input handler registered with MenuControls");
 			}
 		}
 
