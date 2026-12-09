@@ -15,7 +15,6 @@ namespace FineZoom3
 		constexpr std::uint32_t kMaxAimSnapshots = 16;
 		constexpr std::int32_t kMouseWheelUp = 0x800;
 		constexpr std::int32_t kMouseWheelDown = 0x900;
-		constexpr std::int32_t kVirtualKeyF6 = 0x75;
 		constexpr float kZoomStep = 0.5F;
 		constexpr float kMinimumZoomRatio = 1.0F;
 		constexpr float kMaximumZoomRatio = 4.0F;
@@ -402,12 +401,13 @@ namespace FineZoom3
 
 			void PerFrameUpdate() override
 			{
+				NodeDebugUI::ProcessPending();
 				UpdateAiming();
 				UpdateModelFov();
 			}
 		};
 
-		class NodeDebugInputHandler final :
+		class WheelInputHandler final :
 			public RE::BSInputEventUser
 		{
 		public:
@@ -423,14 +423,6 @@ namespace FineZoom3
 					return;
 				}
 
-				if (*a_event->device == RE::INPUT_DEVICE::kKeyboard &&
-					a_event->idCode == kVirtualKeyF6) {
-					logger::info("F6 received by FineZoom3 node debugger input handler");
-					spdlog::default_logger()->flush();
-					NodeDebugUI::Toggle();
-					return;
-				}
-
 				if (*a_event->device == RE::INPUT_DEVICE::kMouse &&
 					(a_event->idCode == kMouseWheelUp || a_event->idCode == kMouseWheelDown)) {
 					HandleScrollWheel(a_event->idCode == kMouseWheelDown);
@@ -438,7 +430,7 @@ namespace FineZoom3
 			}
 		};
 
-		NodeDebugInputHandler g_nodeDebugInputHandler;
+		WheelInputHandler g_nodeDebugInputHandler;
 	}
 
 	bool InstallInputHandler()

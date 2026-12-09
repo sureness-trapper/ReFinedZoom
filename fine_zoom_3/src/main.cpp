@@ -63,18 +63,16 @@ namespace
 				task->AddTask([] {
 					logger::info("Initializing FineZoom3 on the game thread");
 					FineZoom3::InstallInputHandler();
-					FineZoom3::NodeDebugUI::Initialize();
 					spdlog::default_logger()->flush();
 				});
 			}
 			break;
-		case F4SE::MessagingInterface::kPostLoadGame:
-			FineZoom3::NodeDebugUI::CreateView();
+		case F4SE::MessagingInterface::kPostLoad:
+			FineZoom3::NodeDebugUI::Register();
 			break;
 		case F4SE::MessagingInterface::kNewGame:
 			FineZoom3::ResetZoomState();
 			FineZoom3::NodeDebugUI::Reset();
-			FineZoom3::NodeDebugUI::CreateView();
 			break;
 		case F4SE::MessagingInterface::kPreLoadGame:
 			FineZoom3::ResetZoomState();

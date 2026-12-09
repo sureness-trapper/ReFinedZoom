@@ -1,27 +1,24 @@
 #include "NodeDebugUI.h"
 
 #include <algorithm>
-#include <array>
-#include <charconv>
 #include <cmath>
 #include <cstdint>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "PrismaUI_F4_API.h"
 #include "RuntimeAccess.h"
+#include "third_party/F4SEMenuFramework.h"
 
 namespace FineZoom3::NodeDebugUI
 {
 	namespace
 	{
-		constexpr std::string_view kViewPath = "FineZoom3/index.html";
 		constexpr std::size_t kMaxNodes = 512;
 		constexpr std::uint32_t kMaxTreeDepth = 32;
 		constexpr float kDegreesToRadians = 0.01745329252F;
 		constexpr float kMatrixComparisonTolerance = 0.0005F;
-		constexpr std::string_view kTestHelperAction = "test-inertia-helper:";
 		constexpr const char* kInertiaTestBoneName = "FineZoom3_ChestTestNode";
 
 		struct RotationAngles
@@ -39,10 +36,40 @@ namespace FineZoom3::NodeDebugUI
 			std::uint32_t depth{ 0 };
 		};
 
-		PRISMA_UI_API::IVPrismaUI10* g_api{ nullptr };
-		PrismaView g_view{ 0 };
-		bool g_domReady{ false };
-		bool g_visible{ false };
+		struct UiNode
+		{
+			std::string name;
+			std::string path;
+			std::uint32_t depth{ 0 };
+		};
+
+		enum class CommandType
+		{
+			kScan,
+			kSelect,
+			kApply,
+			kInsertHelper,
+			kRestore
+		};
+
+		struct Command
+		{
+			CommandType type{ CommandType::kScan };
+			std::int32_t index{ -1 };
+			RotationAngles angles;
+		};
+
+		// The ImGui callback runs on the render thread; it only reads this snapshot and
+		// queues commands. All scene-graph access happens on the game thread.
+		std::mutex g_uiMutex;
+		std::vector<UiNode> g_uiNodes;
+		std::int32_t g_uiSelected{ -1 };
+		bool g_uiTestActive{ false };
+		std::string g_uiStatus;
+		std::vector<Command> g_commands;
+		RotationAngles g_uiAngles;
+		MENU_WINDOW g_window{ nullptr };
+
 		std::vector<NodeEntry> g_nodes;
 		std::int32_t g_selectedNode{ -1 };
 		RE::NiPointer<RE::NiAVObject> g_testNode;
@@ -173,81 +200,22 @@ namespace FineZoom3::NodeDebugUI
 			}
 		}
 
-		void AppendJsonString(std::string& a_output, std::string_view a_value)
-		{
-			static constexpr char kHex[] = "0123456789abcdef";
-			a_output.push_back('"');
-			for (const unsigned char character : a_value) {
-				switch (character) {
-				case '"':
-					a_output += "\\\"";
-					break;
-				case '\\':
-					a_output += "\\\\";
-					break;
-				case '\b':
-					a_output += "\\b";
-					break;
-				case '\f':
-					a_output += "\\f";
-					break;
-				case '\n':
-					a_output += "\\n";
-					break;
-				case '\r':
-					a_output += "\\r";
-					break;
-				case '\t':
-					a_output += "\\t";
-					break;
-				default:
-					if (character < 0x20) {
-						a_output += "\\u00";
-						a_output.push_back(kHex[character >> 4]);
-						a_output.push_back(kHex[character & 0x0F]);
-					} else {
-						a_output.push_back(static_cast<char>(character));
-					}
-					break;
-				}
-			}
-			a_output.push_back('"');
-		}
-
-		std::string SerializeNodes()
-		{
-			std::string json = "{\"nodes\":[";
-			for (std::size_t index = 0; index < g_nodes.size(); ++index) {
-				if (index != 0) {
-					json.push_back(',');
-				}
-				const auto& entry = g_nodes[index];
-				json += "{\"id\":" + std::to_string(index) + ",\"depth\":" +
-					std::to_string(entry.depth) + ",\"name\":";
-				AppendJsonString(json, entry.name);
-				json += ",\"path\":";
-				AppendJsonString(json, entry.path);
-				json.push_back('}');
-			}
-			json += "],\"selected\":" + std::to_string(g_selectedNode) +
-				",\"testActive\":" + (g_testActive ? "true" : "false") + "}";
-			return json;
-		}
-
 		void PublishNodes()
 		{
-			if (!g_api || !g_domReady || !g_api->IsValid(g_view)) {
-				return;
+			std::lock_guard lock{ g_uiMutex };
+			g_uiNodes.clear();
+			g_uiNodes.reserve(g_nodes.size());
+			for (const auto& entry : g_nodes) {
+				g_uiNodes.push_back({ entry.name, entry.path, entry.depth });
 			}
-			const auto payload = SerializeNodes();
-			g_api->InteropCall(g_view, "setNodes", payload.c_str());
+			g_uiSelected = g_selectedNode;
+			g_uiTestActive = g_testActive;
 		}
 
 		void SetStatus(const char* a_status)
 		{
-			if (g_api && g_domReady && g_api->IsValid(g_view)) {
-				g_api->InteropCall(g_view, "setStatus", a_status);
-			}
+			std::lock_guard lock{ g_uiMutex };
+			g_uiStatus = a_status;
 		}
 
 		void ScanNodes()
@@ -443,52 +411,9 @@ namespace FineZoom3::NodeDebugUI
 			spdlog::default_logger()->flush();
 		}
 
-		bool ParseAngle(std::string_view a_value, float& a_angle)
-		{
-			if (a_value.empty()) {
-				return false;
-			}
-			const auto [end, error] = std::from_chars(
-				a_value.data(), a_value.data() + a_value.size(), a_angle, std::chars_format::general);
-			return error == std::errc{} && end == a_value.data() + a_value.size() &&
-				std::isfinite(a_angle) && a_angle >= -180.0F && a_angle <= 180.0F;
-		}
-
-		bool ParseRotationAngles(std::string_view a_value, RotationAngles& a_angles)
-		{
-			std::array<float*, 3> angles{ &a_angles.pitch, &a_angles.yaw, &a_angles.roll };
-			for (std::size_t i = 0; i < angles.size(); ++i) {
-				const auto separator = a_value.find(',');
-				if ((i < angles.size() - 1) != (separator != std::string_view::npos)) {
-					return false;
-				}
-
-				const auto part = a_value.substr(0, separator);
-				if (!ParseAngle(part, *angles[i])) {
-					return false;
-				}
-				if (separator != std::string_view::npos) {
-					a_value.remove_prefix(separator + 1);
-				} else {
-					a_value.remove_prefix(a_value.size());
-				}
-			}
-			return a_value.empty();
-		}
-
-		bool ParseNodeIndex(std::string_view a_value, std::int32_t& a_index)
-		{
-			if (a_value.empty()) {
-				return false;
-			}
-			const auto [end, error] = std::from_chars(a_value.data(), a_value.data() + a_value.size(), a_index);
-			return error == std::errc{} && end == a_value.data() + a_value.size() &&
-				a_index >= 0 && static_cast<std::size_t>(a_index) < g_nodes.size();
-		}
-
 		void SelectNode(std::int32_t a_index)
 		{
-			if (static_cast<std::size_t>(a_index) >= g_nodes.size()) {
+			if (a_index < 0 || static_cast<std::size_t>(a_index) >= g_nodes.size()) {
 				SetStatus("That node is no longer in the scan. Scan again.");
 				return;
 			}
@@ -529,120 +454,192 @@ namespace FineZoom3::NodeDebugUI
 			spdlog::default_logger()->flush();
 		}
 
-		void OnNodeAction(const char* a_argument)
-		{
-			if (!a_argument) {
-				SetStatus("Received an empty UI action.");
-				return;
-			}
+		void ProcessPendingCommands();
 
-			const std::string_view action{ a_argument };
-			if (action == "scan") {
+		void QueueCommand(const Command& a_command)
+		{
+			{
+				std::lock_guard lock{ g_uiMutex };
+				g_commands.push_back(a_command);
+			}
+			// A blocking window pauses player controls, so don't rely on PerFrameUpdate alone.
+			if (const auto* task = F4SE::GetTaskInterface()) {
+				task->AddTask([] { ProcessPendingCommands(); });
+			}
+		}
+
+		bool AnglesInRange(const RotationAngles& a_angles)
+		{
+			const auto valid = [](float a_value) {
+				return std::isfinite(a_value) && a_value >= -180.0F && a_value <= 180.0F;
+			};
+			return valid(a_angles.pitch) && valid(a_angles.yaw) && valid(a_angles.roll);
+		}
+
+		void RunCommand(const Command& a_command)
+		{
+			switch (a_command.type) {
+			case CommandType::kScan:
 				ScanNodes();
-			} else if (action.starts_with(kTestHelperAction)) {
-				RotationAngles angles;
-				if (ParseRotationAngles(action.substr(kTestHelperAction.size()), angles)) {
-					TestInertiaHelperBone(angles);
+				break;
+			case CommandType::kSelect:
+				SelectNode(a_command.index);
+				break;
+			case CommandType::kApply:
+				if (AnglesInRange(a_command.angles)) {
+					ApplyTest(a_command.angles);
 				} else {
 					SetStatus("Enter pitch, yaw, and roll from -180 to 180 degrees.");
 				}
-			} else if (action.starts_with("test:")) {
-				RotationAngles angles;
-				if (ParseRotationAngles(action.substr(5), angles)) {
-					ApplyTest(angles);
+				break;
+			case CommandType::kInsertHelper:
+				if (AnglesInRange(a_command.angles)) {
+					TestInertiaHelperBone(a_command.angles);
 				} else {
 					SetStatus("Enter pitch, yaw, and roll from -180 to 180 degrees.");
 				}
-			} else if (action == "restore") {
+				break;
+			case CommandType::kRestore:
 				RestoreTest();
 				SetStatus("Test rotation restored where possible; the helper remains as an identity pass-through.");
 				PublishNodes();
-			} else if (action == "close") {
-				g_visible = false;
-				if (g_api && g_api->IsValid(g_view)) {
-					g_api->Unfocus(g_view);
-					g_api->Hide(g_view);
-				}
-			} else if (action.starts_with("select:")) {
-				std::int32_t index = -1;
-				if (ParseNodeIndex(action.substr(7), index)) {
-					SelectNode(index);
-				} else {
-					SetStatus("Invalid node selection. Scan again.");
-				}
+				break;
 			}
 		}
 
-		void OnDomReady(PrismaView a_view)
+		void ProcessPendingCommands()
 		{
-			g_domReady = true;
-			g_api->BindUIEvent(a_view, "nodeAction", OnNodeAction);
-			g_api->InteropCall(a_view, "setStatus", "Connected to FineZoom3.");
-			PublishNodes();
+			std::vector<Command> commands;
+			{
+				std::lock_guard lock{ g_uiMutex };
+				commands.swap(g_commands);
+			}
+			for (const auto& command : commands) {
+				RunCommand(command);
+			}
+		}
+
+		void __stdcall RenderContent()
+		{
+			std::vector<UiNode> nodes;
+			std::string status;
+			std::int32_t selected;
+			bool testActive;
+			{
+				std::lock_guard lock{ g_uiMutex };
+				nodes = g_uiNodes;
+				status = g_uiStatus;
+				selected = g_uiSelected;
+				testActive = g_uiTestActive;
+			}
+
+			if (ImGuiMCP::Button("Scan")) {
+				QueueCommand({ CommandType::kScan });
+			}
+			ImGuiMCP::SameLine();
+			if (ImGuiMCP::Button("Restore")) {
+				QueueCommand({ CommandType::kRestore });
+			}
+			ImGuiMCP::SameLine();
+			ImGuiMCP::Text("%s", testActive ? "Test rotation active" : "No test rotation");
+
+			ImGuiMCP::Separator();
+			ImGuiMCP::InputFloat("Pitch", &g_uiAngles.pitch, 1.0F, 10.0F, "%.1f");
+			ImGuiMCP::InputFloat("Yaw", &g_uiAngles.yaw, 1.0F, 10.0F, "%.1f");
+			ImGuiMCP::InputFloat("Roll", &g_uiAngles.roll, 1.0F, 10.0F, "%.1f");
+			if (ImGuiMCP::Button("Apply To Selected")) {
+				QueueCommand({ CommandType::kApply, -1, g_uiAngles });
+			}
+			ImGuiMCP::SameLine();
+			if (ImGuiMCP::Button("Insert Chest Helper + Apply")) {
+				QueueCommand({ CommandType::kInsertHelper, -1, g_uiAngles });
+			}
+
+			ImGuiMCP::Separator();
+			ImGuiMCP::TextWrapped("%s", status.empty() ? "Press Scan to read the first-person scene." : status.c_str());
+			ImGuiMCP::Separator();
+
+			if (ImGuiMCP::BeginChild("##FineZoom3Nodes", ImGuiMCP::ImVec2{ 0.0F, 0.0F }, ImGuiMCP::ImGuiChildFlags_Border, 0)) {
+				for (std::size_t index = 0; index < nodes.size(); ++index) {
+					const auto& node = nodes[index];
+					const std::string label =
+						std::string(node.depth * 2, ' ') + node.name + "##" + std::to_string(index);
+					if (ImGuiMCP::Selectable(label.c_str(), static_cast<std::int32_t>(index) == selected)) {
+						QueueCommand({ CommandType::kSelect, static_cast<std::int32_t>(index) });
+					}
+				}
+			}
+			ImGuiMCP::EndChild();
+		}
+
+		void __stdcall RenderWindow()
+		{
+			auto* viewport = ImGuiMCP::GetMainViewport();
+			ImGuiMCP::SetNextWindowPos(
+				ImGuiMCP::ImVec2{ viewport->Pos.x + viewport->Size.x - viewport->Size.x * 0.3F - 20.0F,
+					viewport->Pos.y + 20.0F },
+				ImGuiMCP::ImGuiCond_FirstUseEver,
+				ImGuiMCP::ImVec2{ 0.0F, 0.0F });
+			ImGuiMCP::SetNextWindowSize(
+				ImGuiMCP::ImVec2{ viewport->Size.x * 0.3F, viewport->Size.y * 0.6F },
+				ImGuiMCP::ImGuiCond_FirstUseEver);
+
+			bool open = true;
+			ImGuiMCP::Begin("FineZoom3 Node Debugger##FineZoom3", &open, 0);
+			RenderContent();
+			ImGuiMCP::End();
+			if (!open && g_window) {
+				g_window->IsOpen = false;
+			}
+		}
+
+		void __stdcall OnHotkey()
+		{
+			if (!g_window) {
+				return;
+			}
+			const bool open = !g_window->IsOpen.load();
+			g_window->IsOpen = open;
+			if (open) {
+				QueueCommand({ CommandType::kScan });
+			}
 		}
 	}
 
-	void Initialize()
+	void Register()
 	{
-		g_api = PRISMA_UI_API::RequestPluginAPI<PRISMA_UI_API::IVPrismaUI10>();
-		if (!g_api) {
-			logger::warn("PrismaUI_F4 is unavailable; in-game node debugger is disabled");
+		if (!F4SEMenuFramework::IsInstalled()) {
+			logger::warn("F4SE Menu Framework is not loaded; the in-game node debugger is disabled");
 			spdlog::default_logger()->flush();
 			return;
 		}
-		logger::info("PrismaUI_F4 API v10 acquired");
+
+		F4SEMenuFramework::SetSection("FineZoom3");
+		F4SEMenuFramework::AddSectionItem("Node Debugger", RenderContent);
+		g_window = F4SEMenuFramework::AddWindow(RenderWindow, true);
+		F4SEMenuFramework::Hotkeys::Register("FineZoom3.NodeDebugger", DIK::F6, OnHotkey);
+		logger::info("Registered FineZoom3 node debugger with F4SE Menu Framework");
 		spdlog::default_logger()->flush();
 	}
 
-	void CreateView()
+	void ProcessPending()
 	{
-		if (!g_api) {
-			return;
-		}
-		if (g_view && g_api->IsValid(g_view)) {
-			return;
-		}
-
-		g_domReady = false;
-		g_view = g_api->CreateView(kViewPath.data(), OnDomReady);
-		if (!g_view) {
-			logger::error("PrismaUI_F4 failed to create view '{}'", kViewPath);
-			spdlog::default_logger()->flush();
-			return;
-		}
-		g_api->SetViewRole(g_view, PRISMA_UI_API::ViewRole::kPanel);
-		g_api->Hide(g_view);
-		logger::info("Created PrismaUI node debugger view");
-		spdlog::default_logger()->flush();
-	}
-
-	void Toggle()
-	{
-		if (!g_api || !g_view || !g_api->IsValid(g_view)) {
-			SetStatus("PrismaUI view is not ready yet.");
-			return;
-		}
-
-		g_visible = !g_visible;
-		if (g_visible) {
-			g_api->Show(g_view);
-			g_api->Focus(g_view, false);
-			ScanNodes();
-		} else {
-			g_api->Unfocus(g_view);
-			g_api->Hide(g_view);
-		}
+		ProcessPendingCommands();
 	}
 
 	void Reset()
 	{
+		{
+			std::lock_guard lock{ g_uiMutex };
+			g_commands.clear();
+		}
 		RestoreTest();
 		g_nodes.clear();
 		g_selectedNode = -1;
-		g_visible = false;
-		if (g_api && g_view && g_api->IsValid(g_view)) {
-			g_api->Unfocus(g_view);
-			g_api->Hide(g_view);
+		PublishNodes();
+		SetStatus("Scene reset. Press Scan after loading.");
+		if (g_window) {
+			g_window->IsOpen = false;
 		}
 	}
 
