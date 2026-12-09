@@ -1,6 +1,6 @@
 # fine_zoom_3
 
-A Fallout 4 F4SE plugin using standard CommonLibF4. While aiming through iron
+A Fallout 4 F4SE plugin using Dear Modding's CommonLibF4 fork. While aiming through iron
 sights, the mouse wheel adjusts the equipped weapon's zoom multiplier. The
 plugin logs a bounded snapshot when aiming begins and restores the original
 multiplier when aiming ends.
@@ -27,18 +27,30 @@ adjustment. FineZoom3 does not modify the weapon's `cameraOffset.y`. Zoom
 adjustments are temporary and are not yet persisted between aiming sessions or
 saves.
 
+The current build declares support for Fallout 4 1.10.163 and 1.11.240; both
+require in-game validation after the CommonLib migration. Runtime-specific
+Address Library IDs are used for each version, and game-data
+initialization is queued onto F4SE's game task interface. Use F4SE 0.6.23 or
+newer for runtime 1.10.163, and F4SE 0.7.9 or newer for runtime 1.11.240.
+Chest helper insertion remains disabled on 1.11.240 until the fork's
+children-array vtable binding has been verified for that runtime.
+
 ## Build
 
-Requirements: Visual Studio 2022 C++ tools, CMake 3.21+, vcpkg with
-`VCPKG_ROOT` set to its root directory, and PrismaUI_F4 installed in Fallout 4.
+Requirements: Visual Studio 2022 C++ tools, Git, and XMake 3.0.0 or newer.
+PrismaUI_F4 and the appropriate Address Library and F4SE versions must be
+installed in Fallout 4. Run these commands from the `fine_zoom_3` directory:
 
 ```powershell
-cmake --preset vs2022
-cmake --build --preset release
+git clone --no-checkout https://github.com/Dear-Modding-FO4/commonlibf4.git .deps\commonlibf4
+git -C .deps\commonlibf4 checkout --detach 0cf3f59b773dc13662f5e823ff57521ed738867d
+git -C .deps\commonlibf4 submodule update --init --recursive
+xmake f -m releasedbg -a x64
+xmake build
 ```
 
-The generated plugin is `build\Release\fine_zoom_3.dll`. For Vortex, stage the
-mod's Data-root contents under
+The generated plugin is `build\windows\x64\releasedbg\fine_zoom_3.dll`. For
+Vortex, stage the mod's Data-root contents under
 `C:\Games\Vortex\fallout4\mods\fine_zoom_3`:
 
 ```text
@@ -51,4 +63,6 @@ Vortex deploys these folders into Fallout 4's `Data` directory. The release buil
 `fine_zoom_3.log` in the F4SE log directory. The first 16 aiming entries per
 game process are logged; later entries are omitted to avoid flooding the log.
 
-CommonLibF4 is fetched at a pinned commit during CMake configuration.
+CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
+exceptions. Consult its license and exceptions before distributing binaries;
+source-distribution obligations apply.

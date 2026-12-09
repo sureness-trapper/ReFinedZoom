@@ -10,9 +10,7 @@
 #include <vector>
 
 #include "PrismaUI_F4_API.h"
-#include "RE/Bethesda/BSFixedString.h"
-#include "RE/Bethesda/PlayerCharacter.h"
-#include "RE/NetImmerse/NiNode.h"
+#include "RuntimeAccess.h"
 
 namespace FineZoom3::NodeDebugUI
 {
@@ -58,12 +56,12 @@ namespace FineZoom3::NodeDebugUI
 			RE::NiMatrix3 result;
 			for (std::size_t row = 0; row < 3; ++row) {
 				for (std::size_t column = 0; column < 3; ++column) {
-					result.entry[row].pt[column] =
-						a_lhs.entry[row].pt[0] * a_rhs.entry[0].pt[column] +
-						a_lhs.entry[row].pt[1] * a_rhs.entry[1].pt[column] +
-						a_lhs.entry[row].pt[2] * a_rhs.entry[2].pt[column];
+					result.entry[row][column] =
+						a_lhs.entry[row][0] * a_rhs.entry[0][column] +
+						a_lhs.entry[row][1] * a_rhs.entry[1][column] +
+						a_lhs.entry[row][2] * a_rhs.entry[2][column];
 				}
-				result.entry[row].v.w = a_lhs.entry[row].v.w;
+				result.entry[row].w = a_lhs.entry[row].w;
 			}
 			return result;
 		}
@@ -74,10 +72,10 @@ namespace FineZoom3::NodeDebugUI
 			result.MakeIdentity();
 			const float cosine = std::cos(a_angle);
 			const float sine = std::sin(a_angle);
-			result.entry[1].pt[1] = cosine;
-			result.entry[1].pt[2] = -sine;
-			result.entry[2].pt[1] = sine;
-			result.entry[2].pt[2] = cosine;
+			result.entry[1][1] = cosine;
+			result.entry[1][2] = -sine;
+			result.entry[2][1] = sine;
+			result.entry[2][2] = cosine;
 			return result;
 		}
 
@@ -87,10 +85,10 @@ namespace FineZoom3::NodeDebugUI
 			result.MakeIdentity();
 			const float cosine = std::cos(a_angle);
 			const float sine = std::sin(a_angle);
-			result.entry[0].pt[0] = cosine;
-			result.entry[0].pt[2] = sine;
-			result.entry[2].pt[0] = -sine;
-			result.entry[2].pt[2] = cosine;
+			result.entry[0][0] = cosine;
+			result.entry[0][2] = sine;
+			result.entry[2][0] = -sine;
+			result.entry[2][2] = cosine;
 			return result;
 		}
 
@@ -100,10 +98,10 @@ namespace FineZoom3::NodeDebugUI
 			result.MakeIdentity();
 			const float cosine = std::cos(a_angle);
 			const float sine = std::sin(a_angle);
-			result.entry[0].pt[0] = cosine;
-			result.entry[0].pt[1] = -sine;
-			result.entry[1].pt[0] = sine;
-			result.entry[1].pt[1] = cosine;
+			result.entry[0][0] = cosine;
+			result.entry[0][1] = -sine;
+			result.entry[1][0] = sine;
+			result.entry[1][1] = cosine;
 			return result;
 		}
 
@@ -118,7 +116,7 @@ namespace FineZoom3::NodeDebugUI
 		{
 			for (std::size_t row = 0; row < 3; ++row) {
 				for (std::size_t column = 0; column < 3; ++column) {
-					if (std::abs(a_lhs.entry[row].pt[column] - a_rhs.entry[row].pt[column]) >
+					if (std::abs(a_lhs.entry[row][column] - a_rhs.entry[row][column]) >
 						kMatrixComparisonTolerance) {
 						return false;
 					}
@@ -167,12 +165,11 @@ namespace FineZoom3::NodeDebugUI
 				return;
 			}
 
-			std::size_t childIndex = 0;
-			for (auto& child : node->children) {
+			for (std::uint16_t childIndex = 0; childIndex < node->children.end_index(); ++childIndex) {
+				auto& child = node->children[childIndex];
 				if (child && g_nodes.size() < kMaxNodes) {
 					CollectNodes(child.get(), path + " [" + std::to_string(childIndex) + "]", a_depth + 1);
 				}
-				++childIndex;
 			}
 		}
 
@@ -258,7 +255,7 @@ namespace FineZoom3::NodeDebugUI
 			g_nodes.clear();
 			g_selectedNode = -1;
 
-			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto* player = RuntimeAccess::GetPlayerCharacter();
 			auto* root = player ? player->Get3D(true) : nullptr;
 			auto* firstPerson3D = player ? player->firstPerson3D.get() : nullptr;
 			logger::info(
@@ -308,14 +305,13 @@ namespace FineZoom3::NodeDebugUI
 				if (!parent) {
 					return false;
 				}
-				std::size_t childIndex = 0;
+				std::uint16_t childIndex = 0;
 				bool foundChild = false;
-				for (auto& child : parent->children) {
-					if (child.get() == chain[i]) {
+				for (; childIndex < parent->children.end_index(); ++childIndex) {
+					if (parent->children[childIndex].get() == chain[i]) {
 						foundChild = true;
 						break;
 					}
-					++childIndex;
 				}
 				if (!foundChild) {
 					return false;
@@ -356,10 +352,14 @@ namespace FineZoom3::NodeDebugUI
 				return nullptr;
 			}
 
-			const auto targetChild = std::find_if(parent->children.begin(), parent->children.end(), [a_target](const auto& a_child) {
-				return a_child.get() == a_target;
-			});
-			if (targetChild == parent->children.end()) {
+			bool foundTarget = false;
+			for (std::uint16_t i = 0; i < parent->children.end_index(); ++i) {
+				if (parent->children[i].get() == a_target) {
+					foundTarget = true;
+					break;
+				}
+			}
+			if (!foundTarget) {
 				logger::warn("Inertia helper test: target '{}' is missing from its parent node's child list", a_targetName.c_str());
 				spdlog::default_logger()->flush();
 				return nullptr;
@@ -396,7 +396,7 @@ namespace FineZoom3::NodeDebugUI
 		{
 			ScanNodes();
 
-			auto* player = RE::PlayerCharacter::GetSingleton();
+			auto* player = RuntimeAccess::GetPlayerCharacter();
 			auto* root = player ? player->Get3D(true) : nullptr;
 			if (!root) {
 				SetStatus("Cannot find Chest: Get3D(true) returned no root.");
