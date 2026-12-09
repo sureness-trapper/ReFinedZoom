@@ -1,6 +1,7 @@
 #include "ZoomController.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <optional>
@@ -49,6 +50,10 @@ namespace FineZoom3
 			bool modelFovExiting{ false };
 			bool modelFovZoomTransition{ false };
 			bool modelFovPendingRestore{ false };
+			bool adjustObserved{ false };
+			float lastObservedAdjust{ 0.0F };
+			float adjustVelocity{ 0.0F };
+			std::chrono::steady_clock::time_point lastObservedTime{};
 		};
 
 		ZoomState g_zoomState;
@@ -286,6 +291,20 @@ namespace FineZoom3
 
 			const float currentAdjust = playerCamera->fovAdjustCurrent;
 			const float targetAdjust = playerCamera->fovAdjustTarget;
+
+			// Per-frame change of the game's FOV adjustment; ignore extra calls within one frame
+			// (e.g. from the wheel handler) so they don't zero the velocity.
+			const auto now = std::chrono::steady_clock::now();
+			if (!g_zoomState.adjustObserved) {
+				g_zoomState.adjustObserved = true;
+				g_zoomState.adjustVelocity = 0.0F;
+				g_zoomState.lastObservedAdjust = currentAdjust;
+				g_zoomState.lastObservedTime = now;
+			} else if (now - g_zoomState.lastObservedTime > std::chrono::milliseconds(2)) {
+				g_zoomState.adjustVelocity = currentAdjust - g_zoomState.lastObservedAdjust;
+				g_zoomState.lastObservedAdjust = currentAdjust;
+				g_zoomState.lastObservedTime = now;
+			}
 			float scopeFraction = 0.0F;
 			float nextAdjust = currentAdjust;
 
@@ -295,10 +314,17 @@ namespace FineZoom3
 				if (g_zoomState.modelFovScopeEntered) {
 					scopeFraction = 1.0F;
 					if (g_zoomState.modelFovZoomTransition) {
-						nextAdjust = CalculateFovAdjustForZoom(
+						const float zoomTargetAdjust = CalculateFovAdjustForZoom(
 							playerCamera->worldFOV,
 							g_zoomState.currentMultiplier);
-						if (WithinFovError(nextAdjust, currentAdjust)) {
+						// The game animates the world FOV toward the new zoom over the weapon's
+						// sight transition time. Follow it, predicting one frame ahead because this
+						// runs before the camera update, instead of snapping to the final value.
+						nextAdjust = std::clamp(
+							currentAdjust + g_zoomState.adjustVelocity,
+							std::min(currentAdjust, zoomTargetAdjust),
+							std::max(currentAdjust, zoomTargetAdjust));
+						if (WithinFovError(zoomTargetAdjust, currentAdjust)) {
 							g_zoomState.modelFovZoomTransition = false;
 						}
 					}
