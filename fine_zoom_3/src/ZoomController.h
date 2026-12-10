@@ -4,6 +4,29 @@
 
 namespace FineZoom3
 {
+	enum class SeeThroughScopesAction
+	{
+		kNone,
+		kPrevent,
+		kRestore
+	};
+
+	inline SeeThroughScopesAction GetSeeThroughScopesAction(
+		bool a_sighted, bool a_enabled, bool& a_wasSighted, bool& a_wasEnabled)
+	{
+		auto action = SeeThroughScopesAction::kNone;
+		if (a_sighted) {
+			if (!a_wasSighted && !a_enabled) {
+				action = SeeThroughScopesAction::kPrevent;
+			} else if (a_wasSighted && a_enabled != a_wasEnabled) {
+				action = a_enabled ? SeeThroughScopesAction::kRestore : SeeThroughScopesAction::kPrevent;
+			}
+		}
+		a_wasSighted = a_sighted;
+		a_wasEnabled = a_enabled;
+		return action;
+	}
+
 	inline bool RestoreOwnedModelFov(bool a_adjusted, bool a_captured, float a_original, float a_last,
 		float* a_current, float a_tolerance)
 	{

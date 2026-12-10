@@ -61,6 +61,8 @@ namespace FineZoom3
 		RE::PlayerInputHandler* g_updateHandler{ nullptr };
 		std::uint32_t g_aimSnapshotCount{ 0 };
 		bool g_snapshotLimitWarningLogged{ false };
+		bool g_wasSighted{ false };
+		bool g_wasSeeThroughScopesEnabled{ true };
 
 		std::optional<std::uint32_t> ReserveAimSnapshot()
 		{
@@ -160,6 +162,58 @@ namespace FineZoom3
 			}
 			const auto state = player->gunState;
 			return state == RE::GUN_STATE::kSighted || state == RE::GUN_STATE::kFireSighted;
+		}
+
+		void SendSeeThroughScopesEvent(bool a_restore)
+		{
+			auto* player = RuntimeAccess::GetPlayerCharacter();
+			auto* gameVM = RE::GameVM::GetSingleton();
+			const auto vm = gameVM ? gameVM->GetVM() : nullptr;
+			if (!player || !vm) {
+				logger::error("Cannot update See Through Scopes: player or Papyrus VM is unavailable");
+				return;
+			}
+
+			auto& handles = vm->GetObjectHandlePolicy();
+			const auto handle = handles.GetHandleForObject(RE::BSScript::GetVMTypeID<RE::Actor>(), player);
+			if (handle == handles.EmptyHandle()) {
+				logger::error("Cannot update See Through Scopes: player Papyrus handle is unavailable");
+				return;
+			}
+
+			RE::BSTSmartPointer<RE::BSScript::Object> actor;
+			if (!vm->FindBoundObject(handle, "Actor", false, actor, false) || !actor) {
+				if (!vm->CreateObject("Actor", actor) || !actor) {
+					logger::error("Cannot update See Through Scopes: player Papyrus object is unavailable");
+					return;
+				}
+				vm->GetObjectBindPolicy().BindObject(actor, handle);
+			}
+
+			const RE::BSFixedString eventName{ a_restore ? "sightedStateEnter" :
+					(RE::PowerArmor::ActorInPowerArmor(*player) ?
+						"PowerFirstPersonInitialized" : "FirstPersonInitialized") };
+			if (!vm->DispatchMethodCall(handle, "Actor", "PlaySubGraphAnimation",
+					RE::BSTSmartPointer<RE::BSScript::IStackCallbackFunctor>{}, eventName)) {
+				logger::error("Cannot update See Through Scopes: Papyrus rejected {}", eventName.c_str());
+				return;
+			}
+			logger::info("Queued See Through Scopes {}: {}", a_restore ? "restore" : "prevention", eventName.c_str());
+		}
+
+		void UpdateSeeThroughScopes(bool a_sighted)
+		{
+			switch (GetSeeThroughScopesAction(a_sighted, GetSettings().seeThroughScopes,
+				g_wasSighted, g_wasSeeThroughScopesEnabled)) {
+			case SeeThroughScopesAction::kPrevent:
+				SendSeeThroughScopesEvent(false);
+				break;
+			case SeeThroughScopesAction::kRestore:
+				SendSeeThroughScopesEvent(true);
+				break;
+			case SeeThroughScopesAction::kNone:
+				break;
+			}
 		}
 
 		void LogAimSnapshot(
@@ -473,7 +527,9 @@ namespace FineZoom3
 			{
 				PluginUI::ProcessPending();
 				UpdateAiming();
-				PluginUI::UpdateRotation(IsPlayerSighted());
+				const bool sighted = IsPlayerSighted();
+				UpdateSeeThroughScopes(sighted);
+				PluginUI::UpdateRotation(sighted);
 				UpdateModelFov();
 			}
 		};
@@ -615,5 +671,7 @@ namespace FineZoom3
 		EndAiming();
 		RestoreModelFov();
 		g_zoomState = {};
+		g_wasSighted = false;
+		g_wasSeeThroughScopesEnabled = GetSettings().seeThroughScopes;
 	}
 }

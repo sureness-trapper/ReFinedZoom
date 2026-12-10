@@ -67,6 +67,14 @@ profiles without the setting. Disable it to stop compensation and restore the
 previous model FOV where still owned by this plugin. The current zoom level is
 temporary and resets when aiming ends; use **Save** to persist profile changes.
 
+The per-profile **See Through Scopes** setting defaults to on, including for
+existing profiles. When off, the plugin experimentally requests the same player
+subgraph reset used by STS-compatible side-aim scripts to prevent the scope
+model switch. Changes while aiming also request an immediate reset or, when
+enabling, experimentally send `sightedStateEnter` to the subgraph. If live
+switching does not work, release aim and aim again. This does not explicitly
+enable the vanilla scope overlay; live switching requires in-game testing.
+
 The current build declares support for Fallout 4 1.10.163 and 1.11.240; both
 require in-game validation after the CommonLib migration. Runtime-specific
 Address Library IDs are used for each version, and game-data

@@ -25,6 +25,7 @@ namespace FineZoom3
 		float roll{ 0.0F };
 		bool staticOptics{ true };
 		bool absoluteZoomLimits{ false };
+		bool seeThroughScopes{ true };
 	};
 
 	inline bool ValidSettings(const Settings& a_settings)
@@ -93,6 +94,7 @@ namespace FineZoom3
 		bool seen[std::size(fields)]{};
 		bool seenStaticOptics = false;
 		bool seenAbsoluteZoomLimits = false;
+		bool seenSeeThroughScopes = false;
 		const auto skipSpace = [&]() { a_input >> std::ws; };
 
 		skipSpace();
@@ -125,6 +127,11 @@ namespace FineZoom3
 				} else if (key == "absoluteZoomLimits" && !seenAbsoluteZoomLimits) {
 					seenAbsoluteZoomLimits = true;
 					if (!(a_input >> std::boolalpha >> loaded.absoluteZoomLimits)) {
+						return false;
+					}
+				} else if (key == "seeThroughScopes" && !seenSeeThroughScopes) {
+					seenSeeThroughScopes = true;
+					if (!(a_input >> std::boolalpha >> loaded.seeThroughScopes)) {
 						return false;
 					}
 				} else {
@@ -167,7 +174,8 @@ namespace FineZoom3
 					 << ",\n";
 		}
 		a_output << "  \"staticOptics\": " << (a_settings.staticOptics ? "true" : "false") << ",\n";
-		a_output << "  \"absoluteZoomLimits\": " << (a_settings.absoluteZoomLimits ? "true" : "false") << "\n";
+		a_output << "  \"absoluteZoomLimits\": " << (a_settings.absoluteZoomLimits ? "true" : "false") << ",\n";
+		a_output << "  \"seeThroughScopes\": " << (a_settings.seeThroughScopes ? "true" : "false") << "\n";
 		a_output << "}\n";
 	}
 

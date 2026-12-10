@@ -95,6 +95,7 @@ int main()
 	settings.roll = 42.0F;
 	settings.staticOptics = false;
 	settings.absoluteZoomLimits = true;
+	settings.seeThroughScopes = false;
 	std::stringstream saved;
 	FineZoom3::WriteSettings(saved, settings);
 	FineZoom3::Settings loaded;
@@ -103,14 +104,16 @@ int main()
 		loaded.maxZoomRatio != settings.maxZoomRatio || loaded.offsetX != settings.offsetX ||
 		loaded.offsetY != settings.offsetY || loaded.offsetZ != settings.offsetZ ||
 		loaded.yaw != settings.yaw || loaded.pitch != settings.pitch || loaded.roll != settings.roll ||
-		loaded.staticOptics != settings.staticOptics || loaded.absoluteZoomLimits != settings.absoluteZoomLimits) {
+		loaded.staticOptics != settings.staticOptics || loaded.absoluteZoomLimits != settings.absoluteZoomLimits ||
+		loaded.seeThroughScopes != settings.seeThroughScopes) {
 		return 9;
 	}
 	const std::string legacyJson =
 		"{\"zoomStep\":0.5,\"minZoomRatio\":1,\"maxZoomRatio\":4,"
 		"\"offsetX\":0,\"offsetY\":0,\"offsetZ\":0,\"yaw\":0,\"pitch\":0,\"roll\":0}";
 	std::istringstream legacy(legacyJson);
-	if (!FineZoom3::ReadSettings(legacy, loaded) || !loaded.staticOptics || loaded.absoluteZoomLimits) {
+	if (!FineZoom3::ReadSettings(legacy, loaded) || !loaded.staticOptics || loaded.absoluteZoomLimits ||
+		!loaded.seeThroughScopes) {
 		return 31;
 	}
 	const std::string fields = legacyJson.substr(1);
@@ -122,7 +125,7 @@ int main()
 	FineZoom3::WriteSettings(enabledSaved, loaded);
 	FineZoom3::Settings enabledReloaded;
 	if (!FineZoom3::ReadSettings(enabledSaved, enabledReloaded) || !enabledReloaded.staticOptics ||
-		enabledReloaded.absoluteZoomLimits) {
+		enabledReloaded.absoluteZoomLimits || !enabledReloaded.seeThroughScopes) {
 		return 36;
 	}
 	std::istringstream absoluteFirst("{\"absoluteZoomLimits\":true,\"staticOptics\":false," + fields);
@@ -133,11 +136,27 @@ int main()
 	std::istringstream duplicateFlag("{\"staticOptics\":true,\"staticOptics\":false," + fields);
 	std::istringstream invalidAbsolute("{\"absoluteZoomLimits\":\"true\"," + fields);
 	std::istringstream duplicateAbsolute("{\"absoluteZoomLimits\":true,\"absoluteZoomLimits\":false," + fields);
+	std::istringstream invalidSts("{\"seeThroughScopes\":0," + fields);
+	std::istringstream duplicateSts("{\"seeThroughScopes\":true,\"seeThroughScopes\":false," + fields);
 	std::istringstream trailingComma(legacyJson.substr(0, legacyJson.size() - 1) + ",}");
 	if (FineZoom3::ReadSettings(invalidFlag, loaded) || FineZoom3::ReadSettings(duplicateFlag, loaded) ||
 		FineZoom3::ReadSettings(invalidAbsolute, loaded) || FineZoom3::ReadSettings(duplicateAbsolute, loaded) ||
+		FineZoom3::ReadSettings(invalidSts, loaded) || FineZoom3::ReadSettings(duplicateSts, loaded) ||
 		FineZoom3::ReadSettings(trailingComma, loaded)) {
 		return 33;
+	}
+	bool wasSighted = false;
+	bool wasEnabled = true;
+	using Action = FineZoom3::SeeThroughScopesAction;
+	if (FineZoom3::GetSeeThroughScopesAction(false, false, wasSighted, wasEnabled) != Action::kNone ||
+		FineZoom3::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kPrevent ||
+		FineZoom3::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kNone ||
+		FineZoom3::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kRestore ||
+		FineZoom3::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kNone ||
+		FineZoom3::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kPrevent ||
+		FineZoom3::GetSeeThroughScopesAction(false, true, wasSighted, wasEnabled) != Action::kNone ||
+		FineZoom3::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kNone) {
+		return 39;
 	}
 	float modelFov = 70.0F;
 	if (!FineZoom3::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
@@ -197,7 +216,8 @@ int main()
 		return 16;
 	}
 	const FineZoom3::Settings defaults;
-	if (!defaults.staticOptics || defaults.absoluteZoomLimits || !FineZoom3::CreateProfile("Profile 1", defaults) ||
+	if (!defaults.staticOptics || defaults.absoluteZoomLimits || !defaults.seeThroughScopes ||
+		!FineZoom3::CreateProfile("Profile 1", defaults) ||
 		FineZoom3::CreateProfile("profile 1", master) ||
 		!FineZoom3::LoadProfile("Profile 1", loaded) ||
 		loaded.yaw != defaults.yaw || loaded.zoomStep != defaults.zoomStep ||
@@ -233,7 +253,7 @@ int main()
 		duplicate.maxZoomRatio != edited.maxZoomRatio || duplicate.offsetX != edited.offsetX ||
 		duplicate.offsetY != edited.offsetY || duplicate.offsetZ != edited.offsetZ ||
 		duplicate.yaw != edited.yaw || duplicate.roll != edited.roll || duplicate.staticOptics != edited.staticOptics ||
-		duplicate.absoluteZoomLimits != edited.absoluteZoomLimits ||
+		duplicate.absoluteZoomLimits != edited.absoluteZoomLimits || duplicate.seeThroughScopes != edited.seeThroughScopes ||
 		!FineZoom3::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F) {
 		return 28;
 	}

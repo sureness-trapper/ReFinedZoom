@@ -948,6 +948,8 @@ namespace FineZoom3::PluginUI
 			RenderProfiles(active);
 			bool changed = false;
 			changed |= ImGuiMCP::Checkbox("Static optics", &g_uiSettings.staticOptics);
+			changed |= ImGuiMCP::Checkbox("See Through Scopes", &g_uiSettings.seeThroughScopes);
+			ImGuiMCP::TextWrapped("Live STS switching is experimental; re-aim if it does not take effect.");
 			changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
 			changed |= ImGuiMCP::Checkbox("Absolute zoom limits", &g_uiSettings.absoluteZoomLimits);
 			changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
