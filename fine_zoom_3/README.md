@@ -10,8 +10,13 @@ window. It can also be opened from the Scroll Zoom ReFined section of the
 framework's menu. Use its Close button to return to the game.
 
 The window provides the multiplier step (default 0.5), minimum and maximum
-zoom ratios relative to each weapon's original multiplier (defaults 1 and 4),
-and X/Y/Z camera offsets added to that weapon's original offsets while aiming.
+zoom limits (defaults 1 and 4), and X/Y/Z camera offsets added to that weapon's
+original offsets while aiming. By default, limits are ratios relative to each
+weapon's original multiplier. Enable **Absolute zoom limits** to use them as
+direct zoom multipliers instead. Switching modes retains the entered numbers
+and may immediately clamp the current zoom. The mode is saved per profile;
+existing profiles default to relative limits. For compatibility, the JSON
+fields remain named `minZoomRatio` and `maxZoomRatio` in both modes.
 Offsets default to zero and are restored on aim end when still owned by the
 plugin. Zoom is available for weapons with valid positive multipliers, including
 those below 3. The game's own camera behavior may limit some zoom levels.
@@ -56,10 +61,11 @@ Its header is vendored under `src\third_party`.
 Inserted nodes are intentionally retained for process lifetime to avoid
 cross-heap destruction during scene-tree teardown.
 
-While scoped, model FOV compensation follows FineZoom2's
-`model_base_fov` approach using the camera's world FOV and current scope FOV
-adjustment. The current zoom level is temporary and resets when aiming ends;
-the settings themselves persist.
+The per-profile **Static optics** setting enables FineZoom2-style model FOV
+compensation while scoped. It defaults to enabled, including for existing
+profiles without the setting. Disable it to stop compensation and restore the
+previous model FOV where still owned by this plugin. The current zoom level is
+temporary and resets when aiming ends; use **Save** to persist profile changes.
 
 The current build declares support for Fallout 4 1.10.163 and 1.11.240; both
 require in-game validation after the CommonLib migration. Runtime-specific

@@ -90,16 +90,33 @@ namespace FineZoom3
 				std::abs(a_value - a_target) < kFovComparisonTolerance * std::abs(a_target);
 		}
 
-		void RestoreModelFov()
+		bool RestoreModelFov()
 		{
 			if (!g_zoomState.modelFovAdjusted || !g_zoomState.modelFovBaselineCaptured) {
-				return;
+				return true;
 			}
-			if (auto* playerCamera = RuntimeAccess::GetPlayerCamera();
-				playerCamera && std::abs(playerCamera->firstPersonFOV - g_zoomState.lastModelFov) <=
-					kFovComparisonTolerance) {
-				playerCamera->firstPersonFOV = g_zoomState.originalModelFov;
-			}
+			auto* playerCamera = RuntimeAccess::GetPlayerCamera();
+			return RestoreOwnedModelFov(g_zoomState.modelFovAdjusted, g_zoomState.modelFovBaselineCaptured,
+				g_zoomState.originalModelFov, g_zoomState.lastModelFov,
+				playerCamera ? &playerCamera->firstPersonFOV : nullptr, kFovComparisonTolerance);
+		}
+
+		void ClearModelFovState()
+		{
+			g_zoomState.originalModelFov = 0.0F;
+			g_zoomState.lastModelFov = 0.0F;
+			g_zoomState.modelFovExitStartAdjust = 0.0F;
+			g_zoomState.modelFovBaselineCaptured = false;
+			g_zoomState.modelFovAdjusted = false;
+			g_zoomState.modelFovScopeActive = false;
+			g_zoomState.modelFovScopeEntered = false;
+			g_zoomState.modelFovExiting = false;
+			g_zoomState.modelFovZoomTransition = false;
+			g_zoomState.modelFovPendingRestore = false;
+			g_zoomState.adjustObserved = false;
+			g_zoomState.lastObservedAdjust = 0.0F;
+			g_zoomState.adjustVelocity = 0.0F;
+			g_zoomState.lastObservedTime = {};
 		}
 
 		EquippedWeapon GetEquippedWeapon()
@@ -279,6 +296,16 @@ namespace FineZoom3
 
 		void UpdateModelFov()
 		{
+			if (!GetSettings().staticOptics) {
+				if (RestoreModelFov()) {
+					if (g_zoomState.modelFovPendingRestore) {
+						g_zoomState = {};
+					} else {
+						ClearModelFovState();
+					}
+				}
+				return;
+			}
 			if ((!g_zoomState.zooming || !g_zoomState.zoomData) &&
 				!g_zoomState.modelFovPendingRestore) {
 				return;
@@ -522,6 +549,11 @@ namespace FineZoom3
 	bool IsPlayerAiming()
 	{
 		return IsPlayerSighted();
+	}
+
+	void RefreshModelFov()
+	{
+		UpdateModelFov();
 	}
 
 	bool CanApplyZoomSettings(const Settings& a_settings)

@@ -641,6 +641,7 @@ namespace FineZoom3::PluginUI
 			}
 			SetSettings(a_settings);
 			RefreshZoomSettings();
+			RefreshModelFov();
 			g_rotationNeedsApply = true;
 			SetStatus("Settings applied. Use Save to keep changes.");
 			return true;
@@ -687,6 +688,7 @@ namespace FineZoom3::PluginUI
 			}
 			++g_profileGeneration;
 			RefreshZoomSettings();
+			RefreshModelFov();
 			g_rotationNeedsApply = true;
 			PublishProfiles(true);
 			return true;
@@ -945,10 +947,16 @@ namespace FineZoom3::PluginUI
 			const auto active = SyncUiSettings();
 			RenderProfiles(active);
 			bool changed = false;
+			changed |= ImGuiMCP::Checkbox("Static optics", &g_uiSettings.staticOptics);
 			changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
-			changed |= ImGuiMCP::InputFloat("Minimum zoom ratio", &g_uiSettings.minZoomRatio, 0.1F, 1.0F, "%.3f");
-			changed |= ImGuiMCP::InputFloat("Maximum zoom ratio", &g_uiSettings.maxZoomRatio, 0.1F, 1.0F, "%.3f");
-			ImGuiMCP::TextWrapped("Zoom ratios are relative to the weapon's original multiplier.");
+			changed |= ImGuiMCP::Checkbox("Absolute zoom limits", &g_uiSettings.absoluteZoomLimits);
+			changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
+				&g_uiSettings.minZoomRatio, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Maximum zoom multiplier" : "Maximum zoom ratio",
+				&g_uiSettings.maxZoomRatio, 0.1F, 1.0F, "%.3f");
+			ImGuiMCP::TextWrapped(g_uiSettings.absoluteZoomLimits ?
+				"Limits are absolute weapon zoom multipliers." :
+				"Zoom ratios are relative to the weapon's original multiplier.");
 			ImGuiMCP::Separator();
 			changed |= ImGuiMCP::InputFloat("Camera offset X", &g_uiSettings.offsetX, 0.1F, 1.0F, "%.3f");
 			changed |= ImGuiMCP::InputFloat("Camera offset Y", &g_uiSettings.offsetY, 0.1F, 1.0F, "%.3f");
@@ -962,7 +970,7 @@ namespace FineZoom3::PluginUI
 				QueueCommand({ CommandType::kSettings, -1, {}, g_uiSettings, {}, active.name, active.generation });
 			}
 			if (!ValidSettings(g_uiSettings)) {
-				ImGuiMCP::TextWrapped("Step and ratios must be positive, maximum must be at least minimum, and angles must be between -180 and 180.");
+				ImGuiMCP::TextWrapped("Step and zoom limits must be positive, maximum must be at least minimum, and angles must be between -180 and 180.");
 			}
 			std::string status;
 			{

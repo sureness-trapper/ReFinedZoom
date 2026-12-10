@@ -1,4 +1,5 @@
 #include "../src/Settings.h"
+#include "../src/ZoomController.h"
 
 #include <filesystem>
 #include <fstream>
@@ -46,6 +47,17 @@ int main()
 		minimum != 1.0F || maximum != 4.0F) {
 		return 2;
 	}
+	settings.absoluteZoomLimits = true;
+	if (!FineZoom3::CalculateZoomBounds(2.0F, settings, minimum, maximum) ||
+		minimum != 0.5F || maximum != 2.0F ||
+		!FineZoom3::CalculateZoomBounds(0.25F, settings, minimum, maximum) ||
+		minimum != 0.5F || maximum != 2.0F ||
+		!FineZoom3::CalculateZoomBounds(std::numeric_limits<float>::max(), settings, minimum, maximum) ||
+		minimum != 0.5F || maximum != 2.0F ||
+		FineZoom3::CalculateZoomBounds(0.0F, settings, minimum, maximum)) {
+		return 37;
+	}
+	settings.absoluteZoomLimits = false;
 	settings.minZoomRatio = 3.0F;
 	if (FineZoom3::ValidSettings(settings)) {
 		return 3;
@@ -81,6 +93,8 @@ int main()
 	settings.yaw = 17.0F;
 	settings.pitch = -25.0F;
 	settings.roll = 42.0F;
+	settings.staticOptics = false;
+	settings.absoluteZoomLimits = true;
 	std::stringstream saved;
 	FineZoom3::WriteSettings(saved, settings);
 	FineZoom3::Settings loaded;
@@ -88,9 +102,55 @@ int main()
 		loaded.zoomStep != settings.zoomStep || loaded.minZoomRatio != settings.minZoomRatio ||
 		loaded.maxZoomRatio != settings.maxZoomRatio || loaded.offsetX != settings.offsetX ||
 		loaded.offsetY != settings.offsetY || loaded.offsetZ != settings.offsetZ ||
-		loaded.yaw != settings.yaw || loaded.pitch != settings.pitch || loaded.roll != settings.roll) {
+		loaded.yaw != settings.yaw || loaded.pitch != settings.pitch || loaded.roll != settings.roll ||
+		loaded.staticOptics != settings.staticOptics || loaded.absoluteZoomLimits != settings.absoluteZoomLimits) {
 		return 9;
 	}
+	const std::string legacyJson =
+		"{\"zoomStep\":0.5,\"minZoomRatio\":1,\"maxZoomRatio\":4,"
+		"\"offsetX\":0,\"offsetY\":0,\"offsetZ\":0,\"yaw\":0,\"pitch\":0,\"roll\":0}";
+	std::istringstream legacy(legacyJson);
+	if (!FineZoom3::ReadSettings(legacy, loaded) || !loaded.staticOptics || loaded.absoluteZoomLimits) {
+		return 31;
+	}
+	const std::string fields = legacyJson.substr(1);
+	std::istringstream enabled("{\"staticOptics\":true," + fields);
+	if (!FineZoom3::ReadSettings(enabled, loaded) || !loaded.staticOptics || loaded.absoluteZoomLimits) {
+		return 32;
+	}
+	std::stringstream enabledSaved;
+	FineZoom3::WriteSettings(enabledSaved, loaded);
+	FineZoom3::Settings enabledReloaded;
+	if (!FineZoom3::ReadSettings(enabledSaved, enabledReloaded) || !enabledReloaded.staticOptics ||
+		enabledReloaded.absoluteZoomLimits) {
+		return 36;
+	}
+	std::istringstream absoluteFirst("{\"absoluteZoomLimits\":true,\"staticOptics\":false," + fields);
+	if (!FineZoom3::ReadSettings(absoluteFirst, loaded) || !loaded.absoluteZoomLimits || loaded.staticOptics) {
+		return 38;
+	}
+	std::istringstream invalidFlag("{\"staticOptics\":0," + fields);
+	std::istringstream duplicateFlag("{\"staticOptics\":true,\"staticOptics\":false," + fields);
+	std::istringstream invalidAbsolute("{\"absoluteZoomLimits\":\"true\"," + fields);
+	std::istringstream duplicateAbsolute("{\"absoluteZoomLimits\":true,\"absoluteZoomLimits\":false," + fields);
+	std::istringstream trailingComma(legacyJson.substr(0, legacyJson.size() - 1) + ",}");
+	if (FineZoom3::ReadSettings(invalidFlag, loaded) || FineZoom3::ReadSettings(duplicateFlag, loaded) ||
+		FineZoom3::ReadSettings(invalidAbsolute, loaded) || FineZoom3::ReadSettings(duplicateAbsolute, loaded) ||
+		FineZoom3::ReadSettings(trailingComma, loaded)) {
+		return 33;
+	}
+	float modelFov = 70.0F;
+	if (!FineZoom3::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
+		modelFov != 80.0F) {
+		return 34;
+	}
+	modelFov = 75.0F;
+	if (!FineZoom3::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
+		modelFov != 75.0F || FineZoom3::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, nullptr, 0.001F) ||
+		!FineZoom3::RestoreOwnedModelFov(false, true, 80.0F, 70.0F, nullptr, 0.001F)) {
+		return 35;
+	}
+	loaded = settings;
 	std::istringstream malformed("{\"zoomStep\":0.5}");
 	if (FineZoom3::ReadSettings(malformed, loaded) || loaded.yaw != settings.yaw) {
 		return 10;
@@ -137,7 +197,7 @@ int main()
 		return 16;
 	}
 	const FineZoom3::Settings defaults;
-	if (!FineZoom3::CreateProfile("Profile 1", defaults) ||
+	if (!defaults.staticOptics || defaults.absoluteZoomLimits || !FineZoom3::CreateProfile("Profile 1", defaults) ||
 		FineZoom3::CreateProfile("profile 1", master) ||
 		!FineZoom3::LoadProfile("Profile 1", loaded) ||
 		loaded.yaw != defaults.yaw || loaded.zoomStep != defaults.zoomStep ||
@@ -172,7 +232,8 @@ int main()
 		duplicate.zoomStep != edited.zoomStep || duplicate.minZoomRatio != edited.minZoomRatio ||
 		duplicate.maxZoomRatio != edited.maxZoomRatio || duplicate.offsetX != edited.offsetX ||
 		duplicate.offsetY != edited.offsetY || duplicate.offsetZ != edited.offsetZ ||
-		duplicate.yaw != edited.yaw || duplicate.roll != edited.roll ||
+		duplicate.yaw != edited.yaw || duplicate.roll != edited.roll || duplicate.staticOptics != edited.staticOptics ||
+		duplicate.absoluteZoomLimits != edited.absoluteZoomLimits ||
 		!FineZoom3::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F) {
 		return 28;
 	}

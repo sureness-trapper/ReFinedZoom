@@ -23,6 +23,8 @@ namespace FineZoom3
 		float yaw{ 0.0F };
 		float pitch{ 0.0F };
 		float roll{ 0.0F };
+		bool staticOptics{ true };
+		bool absoluteZoomLimits{ false };
 	};
 
 	inline bool ValidSettings(const Settings& a_settings)
@@ -43,8 +45,10 @@ namespace FineZoom3
 		if (!std::isfinite(a_original) || a_original <= 0.0F || !ValidSettings(a_settings)) {
 			return false;
 		}
-		const float minimum = a_original * a_settings.minZoomRatio;
-		const float maximum = a_original * a_settings.maxZoomRatio;
+		const float minimum = a_settings.absoluteZoomLimits ?
+			a_settings.minZoomRatio : a_original * a_settings.minZoomRatio;
+		const float maximum = a_settings.absoluteZoomLimits ?
+			a_settings.maxZoomRatio : a_original * a_settings.maxZoomRatio;
 		if (!std::isfinite(minimum) || minimum <= 0.0F || !std::isfinite(maximum)) {
 			return false;
 		}
@@ -87,13 +91,15 @@ namespace FineZoom3
 			&loaded.yaw, &loaded.pitch, &loaded.roll
 		};
 		bool seen[std::size(fields)]{};
+		bool seenStaticOptics = false;
+		bool seenAbsoluteZoomLimits = false;
 		const auto skipSpace = [&]() { a_input >> std::ws; };
 
 		skipSpace();
 		if (a_input.get() != '{') {
 			return false;
 		}
-		for (std::size_t count = 0; count < std::size(fields); ++count) {
+		for (;;) {
 			skipSpace();
 			if (a_input.get() != '"') {
 				return false;
@@ -110,18 +116,38 @@ namespace FineZoom3
 			while (index < std::size(kSettingsKeys) && key != kSettingsKeys[index]) {
 				++index;
 			}
-			if (index == std::size(kSettingsKeys) || seen[index] || !(a_input >> *fields[index])) {
-				return false;
+			if (index == std::size(kSettingsKeys)) {
+				if (key == "staticOptics" && !seenStaticOptics) {
+					seenStaticOptics = true;
+					if (!(a_input >> std::boolalpha >> loaded.staticOptics)) {
+						return false;
+					}
+				} else if (key == "absoluteZoomLimits" && !seenAbsoluteZoomLimits) {
+					seenAbsoluteZoomLimits = true;
+					if (!(a_input >> std::boolalpha >> loaded.absoluteZoomLimits)) {
+						return false;
+					}
+				} else {
+					return false;
+				}
+			} else {
+				if (seen[index] || !(a_input >> *fields[index])) {
+					return false;
+				}
+				seen[index] = true;
 			}
-			seen[index] = true;
 			skipSpace();
 			const int separator = a_input.get();
-			if (separator != (count + 1 < std::size(fields) ? ',' : '}')) {
+			if (separator == '}') {
+				break;
+			}
+			if (separator != ',') {
 				return false;
 			}
 		}
 		skipSpace();
-		if (a_input.peek() != std::char_traits<char>::eof() || !ValidSettings(loaded)) {
+		if (!std::all_of(std::begin(seen), std::end(seen), [](bool a_seen) { return a_seen; }) ||
+			a_input.peek() != std::char_traits<char>::eof() || !ValidSettings(loaded)) {
 			return false;
 		}
 		a_settings = loaded;
@@ -138,8 +164,10 @@ namespace FineZoom3
 		a_output << std::setprecision(std::numeric_limits<float>::max_digits10) << "{\n";
 		for (std::size_t index = 0; index < std::size(values); ++index) {
 			a_output << "  \"" << kSettingsKeys[index] << "\": " << values[index]
-					 << (index + 1 < std::size(values) ? ",\n" : "\n");
+					 << ",\n";
 		}
+		a_output << "  \"staticOptics\": " << (a_settings.staticOptics ? "true" : "false") << ",\n";
+		a_output << "  \"absoluteZoomLimits\": " << (a_settings.absoluteZoomLimits ? "true" : "false") << "\n";
 		a_output << "}\n";
 	}
 
