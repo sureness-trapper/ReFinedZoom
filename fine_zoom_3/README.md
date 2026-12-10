@@ -5,31 +5,46 @@ sights, the mouse wheel adjusts the equipped weapon's zoom multiplier. The
 plugin logs a bounded snapshot when aiming begins and restores the original
 multiplier when aiming ends.
 
-Press F6 (rebindable in F4SE Menu Framework) to toggle the node debugger, an
-input-blocking ImGui window (game input is paused while it is open); it is also listed
-under the Scroll Zoom ReFined section of the framework's menu. It scans the first-person scene
-tree returned by `player->Get3D(true)`, logs whether it matches
-`firstPerson3D`, allows selecting nodes, and applies a temporary
-rotation once when requested. Pitch, yaw, and roll inputs are in degrees,
-limited to -180 through 180, and default to +10, +20, and +30 respectively.
-The **Insert Chest Helper + Apply** button inserts or reuses a Scroll Zoom ReFined helper
-node immediately above `Chest`; **Apply To Selected** uses the currently
-selected scene node. The test remains active when the window closes and can be
-restored after reopening it. UI actions are queued and executed on the game thread.
+Press F6 (rebindable in F4SE Menu Framework) to open the input-blocking settings
+window. It can also be opened from the Scroll Zoom ReFined section of the
+framework's menu. Use its Close button to return to the game.
+
+The window provides the multiplier step (default 0.5), minimum and maximum
+zoom ratios relative to each weapon's original multiplier (defaults 1 and 4),
+and X/Y/Z camera offsets added to that weapon's original offsets while aiming.
+Offsets default to zero and are restored on aim end when still owned by the
+plugin. Zoom is available for weapons with valid positive multipliers, including
+those below 3. The game's own camera behavior may limit some zoom levels.
+
+Yaw, pitch and roll default to zero and are specified in degrees (-180 to 180).
+For nonzero rotation, the plugin inserts or reuses a helper above `Chest`,
+updates its rotation while aiming with the settings window open, and applies
+it once on closing the window and on subsequent aim entries. Rotation is
+restored when aiming ends, if the transform has not been changed by another
+system. The helper remains in the scene as an identity pass-through after
+restoration. Preview and node insertion require in-game validation.
+
+Valid changes apply immediately and are saved globally, not per weapon, in
+`scroll_zoom_refined\master_settings.json` next to the plugin DLL
+(`Data\F4SE\Plugins\`). The old Documents text file is no longer read. Invalid
+values are not applied. Save failures are shown in the UI and logged.
+
+The **Open Node Debugger** button opens the debugger, which scans the
+first-person scene tree returned by `player->Get3D(true)`, logs whether it
+matches `firstPerson3D`, and allows selecting nodes. **Apply To Selected**
+and **Insert Chest Helper + Apply** use the angles from the settings window
+for one-shot tests. The debug test remains active when the debugger closes and
+can be restored after reopening it. UI actions run on the game thread.
 [F4SE Menu Framework](https://github.com/DCCStudios/F4SEMenuFramework) must be
 installed separately; without it the debugger is disabled and zoom still works.
 Its header is vendored under `src\third_party`.
-Restoring a test leaves its helper as an identity pass-through until the
-first-person rig is rebuilt. Inserted nodes are intentionally retained for
-process lifetime to avoid cross-heap destruction during scene-tree teardown.
+Inserted nodes are intentionally retained for process lifetime to avoid
+cross-heap destruction during scene-tree teardown.
 
-The behavior uses a 0.5 multiplier step, a range from the configured minimum
-to maximum ratio of the original zoom multiplier, and a minimum supported
-multiplier of 3.0. While scoped, model FOV compensation follows FineZoom2's
+While scoped, model FOV compensation follows FineZoom2's
 `model_base_fov` approach using the camera's world FOV and current scope FOV
-adjustment. Scroll Zoom ReFined does not modify the weapon's `cameraOffset.y`. Zoom
-adjustments are temporary and are not yet persisted between aiming sessions or
-saves.
+adjustment. The current zoom level is temporary and resets when aiming ends;
+the settings themselves persist.
 
 The current build declares support for Fallout 4 1.10.163 and 1.11.240; both
 require in-game validation after the CommonLib migration. Runtime-specific
@@ -50,6 +65,8 @@ git -C .deps\commonlibf4 checkout --detach 0cf3f59b773dc13662f5e823ff57521ed7388
 git -C .deps\commonlibf4 submodule update --init --recursive
 xmake f -m releasedbg -a x64
 xmake build
+xmake build settings_tests
+xmake run settings_tests
 ```
 
 CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with

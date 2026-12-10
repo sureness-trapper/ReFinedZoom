@@ -1,5 +1,6 @@
 #include "ZoomController.h"
-#include "NodeDebugUI.h"
+#include "PluginUI.h"
+#include "Settings.h"
 
 namespace
 {
@@ -68,15 +69,15 @@ namespace
 			}
 			break;
 		case F4SE::MessagingInterface::kPostLoad:
-			FineZoom3::NodeDebugUI::Register();
+			FineZoom3::PluginUI::Register();
 			break;
 		case F4SE::MessagingInterface::kNewGame:
 			FineZoom3::ResetZoomState();
-			FineZoom3::NodeDebugUI::Reset();
+			FineZoom3::PluginUI::Reset();
 			break;
 		case F4SE::MessagingInterface::kPreLoadGame:
 			FineZoom3::ResetZoomState();
-			FineZoom3::NodeDebugUI::Reset();
+			FineZoom3::PluginUI::Reset();
 			break;
 		default:
 			break;
@@ -126,6 +127,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f
 	}
 
 	F4SE::Init(a_f4se, { .logName = "fine_zoom_3", .hook = false });
+	FineZoom3::LoadSettings();
 	const auto* messaging = F4SE::GetMessagingInterface();
 	if (!messaging) {
 		logger::critical("Failed to register plugin messaging listener: F4SE interface is unavailable");

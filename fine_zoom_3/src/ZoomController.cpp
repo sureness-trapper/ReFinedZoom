@@ -6,8 +6,9 @@
 #include <cstdint>
 #include <optional>
 
-#include "NodeDebugUI.h"
+#include "PluginUI.h"
 #include "RuntimeAccess.h"
+#include "Settings.h"
 
 namespace FineZoom3
 {
@@ -16,10 +17,6 @@ namespace FineZoom3
 		constexpr std::uint32_t kMaxAimSnapshots = 16;
 		constexpr std::int32_t kMouseWheelUp = 0x800;
 		constexpr std::int32_t kMouseWheelDown = 0x900;
-		constexpr float kZoomStep = 0.5F;
-		constexpr float kMinimumZoomRatio = 1.0F;
-		constexpr float kMaximumZoomRatio = 4.0F;
-		constexpr float kMinimumZoomMultiplier = 3.0F;
 		constexpr float kPi = 3.14159265358979323846F;
 		constexpr float kRadiansToDegrees = 180.0F / kPi;
 		constexpr float kFovComparisonTolerance = 0.001F;
@@ -40,6 +37,9 @@ namespace FineZoom3
 			float currentMultiplier{ 0.0F };
 			float minimumMultiplier{ 0.0F };
 			float maximumMultiplier{ 0.0F };
+			RE::NiPoint3 originalOffset{};
+			RE::NiPoint3 lastOffset{};
+			bool offsetAdjusted{ false };
 			float originalModelFov{ 0.0F };
 			float lastModelFov{ 0.0F };
 			float modelFovExitStartAdjust{ 0.0F };
@@ -134,6 +134,17 @@ namespace FineZoom3
 			return camera && camera->enabled;
 		}
 
+		// The camera's enabled flag can outlive aiming; the gun state tracks the actual sighted pose.
+		bool IsPlayerSighted()
+		{
+			const auto* player = RuntimeAccess::GetPlayerCharacter();
+			if (!player) {
+				return false;
+			}
+			const auto state = player->gunState;
+			return state == RE::GUN_STATE::kSighted || state == RE::GUN_STATE::kFireSighted;
+		}
+
 		void LogAimSnapshot(
 			std::uint32_t a_snapshotNumber,
 			const EquippedWeapon& a_weapon)
@@ -183,6 +194,13 @@ namespace FineZoom3
 		{
 			if (g_zoomState.zooming && g_zoomState.zoomData) {
 				g_zoomState.zoomData->zoomData.fovMult = g_zoomState.originalMultiplier;
+				auto& offset = g_zoomState.zoomData->zoomData.cameraOffset;
+				if (g_zoomState.offsetAdjusted &&
+					offset.x == g_zoomState.lastOffset.x &&
+					offset.y == g_zoomState.lastOffset.y &&
+					offset.z == g_zoomState.lastOffset.z) {
+					offset = g_zoomState.originalOffset;
+				}
 				logger::info(
 					"Restored weapon 0x{:08X} zoom multiplier to {:.4f}",
 					g_zoomState.weaponFormID,
@@ -228,21 +246,20 @@ namespace FineZoom3
 
 			auto* zoomData = a_weapon.instanceData->zoomData;
 			const float originalMultiplier = zoomData->zoomData.fovMult;
-			if (!std::isfinite(originalMultiplier) || originalMultiplier < kMinimumZoomMultiplier) {
-				logger::info(
-					"Scroll zoom skipped: multiplier {:.4f} is below the scope threshold {:.4f}",
-					originalMultiplier,
-					kMinimumZoomMultiplier);
-				spdlog::default_logger()->flush();
+			float minimum = 0.0F;
+			float maximum = 0.0F;
+			if (!CalculateZoomBounds(originalMultiplier, GetSettings(), minimum, maximum)) {
+				logger::error("Scroll zoom unavailable: invalid multiplier {:.4f} or configured bounds", originalMultiplier);
 				return;
 			}
 
 			g_zoomState.zoomData = zoomData;
 			g_zoomState.originalMultiplier = originalMultiplier;
-			g_zoomState.minimumMultiplier = originalMultiplier * kMinimumZoomRatio;
-			g_zoomState.maximumMultiplier = originalMultiplier * kMaximumZoomRatio;
-			g_zoomState.currentMultiplier = g_zoomState.minimumMultiplier;
+			g_zoomState.originalOffset = zoomData->zoomData.cameraOffset;
+			g_zoomState.lastOffset = g_zoomState.originalOffset;
+			g_zoomState.currentMultiplier = originalMultiplier;
 			g_zoomState.zooming = true;
+			RefreshZoomSettings();
 
 			if (auto* playerCamera = RuntimeAccess::GetPlayerCamera();
 				playerCamera && std::isfinite(playerCamera->firstPersonFOV)) {
@@ -398,7 +415,7 @@ namespace FineZoom3
 				return;
 			}
 
-			const float delta = a_wheelDown ? -kZoomStep : kZoomStep;
+			const float delta = a_wheelDown ? -GetSettings().zoomStep : GetSettings().zoomStep;
 			const float nextMultiplier = std::clamp(
 				g_zoomState.currentMultiplier + delta,
 				g_zoomState.minimumMultiplier,
@@ -427,8 +444,9 @@ namespace FineZoom3
 
 			void PerFrameUpdate() override
 			{
-				NodeDebugUI::ProcessPending();
+				PluginUI::ProcessPending();
 				UpdateAiming();
+				PluginUI::UpdateRotation(IsPlayerSighted());
 				UpdateModelFov();
 			}
 		};
@@ -499,6 +517,65 @@ namespace FineZoom3
 		AdjustZoom(a_wheelDown);
 		UpdateModelFov();
 		return g_zoomState.zooming;
+	}
+
+	bool IsPlayerAiming()
+	{
+		return IsPlayerSighted();
+	}
+
+	bool CanApplyZoomSettings(const Settings& a_settings)
+	{
+		if (!g_zoomState.zooming || !g_zoomState.zoomData) {
+			return true;
+		}
+		float minimum = 0.0F;
+		float maximum = 0.0F;
+		return CalculateZoomBounds(g_zoomState.originalMultiplier, a_settings, minimum, maximum) &&
+			std::isfinite(g_zoomState.originalOffset.x + a_settings.offsetX) &&
+			std::isfinite(g_zoomState.originalOffset.y + a_settings.offsetY) &&
+			std::isfinite(g_zoomState.originalOffset.z + a_settings.offsetZ);
+	}
+
+	void RefreshZoomSettings()
+	{
+		if (!g_zoomState.zooming || !g_zoomState.zoomData) {
+			return;
+		}
+		const auto& settings = GetSettings();
+		float minimum = 0.0F;
+		float maximum = 0.0F;
+		if (!CalculateZoomBounds(g_zoomState.originalMultiplier, settings, minimum, maximum)) {
+			logger::error("Invalid zoom bounds for weapon 0x{:08X}; previous bounds retained", g_zoomState.weaponFormID);
+			return;
+		}
+		g_zoomState.minimumMultiplier = minimum;
+		g_zoomState.maximumMultiplier = maximum;
+		const float clamped = std::clamp(g_zoomState.currentMultiplier, minimum, maximum);
+		if (clamped != g_zoomState.currentMultiplier) {
+			g_zoomState.currentMultiplier = clamped;
+			g_zoomState.zoomData->zoomData.fovMult = clamped;
+			g_zoomState.modelFovZoomTransition = true;
+		}
+
+		auto& offset = g_zoomState.zoomData->zoomData.cameraOffset;
+		if (g_zoomState.offsetAdjusted &&
+			(offset.x != g_zoomState.lastOffset.x || offset.y != g_zoomState.lastOffset.y ||
+				offset.z != g_zoomState.lastOffset.z)) {
+			g_zoomState.originalOffset = offset;
+		}
+		const RE::NiPoint3 next{
+			g_zoomState.originalOffset.x + settings.offsetX,
+			g_zoomState.originalOffset.y + settings.offsetY,
+			g_zoomState.originalOffset.z + settings.offsetZ
+		};
+		if (!std::isfinite(next.x) || !std::isfinite(next.y) || !std::isfinite(next.z)) {
+			logger::error("Camera offset overflow for weapon 0x{:08X}", g_zoomState.weaponFormID);
+			return;
+		}
+		offset = next;
+		g_zoomState.lastOffset = next;
+		g_zoomState.offsetAdjusted = true;
 	}
 
 	void ResetZoomState()

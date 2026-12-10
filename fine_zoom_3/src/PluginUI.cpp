@@ -1,6 +1,7 @@
-#include "NodeDebugUI.h"
+#include "PluginUI.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <mutex>
@@ -9,9 +10,11 @@
 #include <vector>
 
 #include "RuntimeAccess.h"
+#include "Settings.h"
+#include "ZoomController.h"
 #include "third_party/F4SEMenuFramework.h"
 
-namespace FineZoom3::NodeDebugUI
+namespace FineZoom3::PluginUI
 {
 	namespace
 	{
@@ -19,13 +22,30 @@ namespace FineZoom3::NodeDebugUI
 		constexpr std::uint32_t kMaxTreeDepth = 32;
 		constexpr float kDegreesToRadians = 0.01745329252F;
 		constexpr float kMatrixComparisonTolerance = 0.0005F;
-		constexpr const char* kInertiaTestBoneName = "FineZoom3_ChestTestNode";
+		constexpr const char* kChestHelperName = "ScrollZoomReFined_ChestHelper";
+		// Kept at its existing id so users' saved bindings survive.
+		constexpr const char* kSettingsHotkeyId = "ScrollZoomReFined.NodeDebugger";
 
+		struct KeyOption
+		{
+			const char* name;
+			unsigned int code;
+		};
+
+		// Keyboard scan codes from the framework's DIK table; mouse and "none" entries cannot trigger a hotkey.
+		constexpr KeyOption kKeyOptions[] = {
+#define SCROLL_ZOOM_KEY_OPTION(ident, name, code) \
+	{ name, code },
+			F4SEMF_DIK_LIST(SCROLL_ZOOM_KEY_OPTION)
+#undef SCROLL_ZOOM_KEY_OPTION
+		};
+
+		// Rotation in degrees about each node-local axis, applied in X, Y, Z order.
 		struct RotationAngles
 		{
-			float pitch{ 10.0F };
-			float yaw{ 20.0F };
-			float roll{ 30.0F };
+			float x{ 0.0F };
+			float y{ 0.0F };
+			float z{ 0.0F };
 		};
 
 		struct NodeEntry
@@ -49,7 +69,8 @@ namespace FineZoom3::NodeDebugUI
 			kSelect,
 			kApply,
 			kInsertHelper,
-			kRestore
+			kRestore,
+			kSettings
 		};
 
 		struct Command
@@ -57,6 +78,7 @@ namespace FineZoom3::NodeDebugUI
 			CommandType type{ CommandType::kScan };
 			std::int32_t index{ -1 };
 			RotationAngles angles;
+			Settings settings;
 		};
 
 		// The ImGui callback runs on the render thread; it only reads this snapshot and
@@ -67,8 +89,10 @@ namespace FineZoom3::NodeDebugUI
 		bool g_uiTestActive{ false };
 		std::string g_uiStatus;
 		std::vector<Command> g_commands;
-		RotationAngles g_uiAngles;
+		Settings g_uiSettings;
 		MENU_WINDOW g_window{ nullptr };
+		MENU_WINDOW g_settingsWindow{ nullptr };
+		std::atomic<bool> g_previewTaskPending{ false };
 
 		std::vector<NodeEntry> g_nodes;
 		std::int32_t g_selectedNode{ -1 };
@@ -77,6 +101,14 @@ namespace FineZoom3::NodeDebugUI
 		RE::NiMatrix3 g_testLastWritten;
 		bool g_testActive{ false };
 		std::vector<RE::NiPointer<RE::NiNode>> g_helperBones;
+		RE::NiPointer<RE::NiAVObject> g_rotationRoot;
+		RE::NiPointer<RE::NiAVObject> g_rotationNode;
+		RE::NiMatrix3 g_rotationBaseline;
+		RE::NiMatrix3 g_rotationLastWritten;
+		bool g_rotationActive{ false };
+		bool g_rotationAttempted{ false };
+		bool g_rotationNeedsApply{ false };
+		bool g_rotationWasPreviewing{ false };
 
 		RE::NiMatrix3 Multiply(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs)
 		{
@@ -132,11 +164,11 @@ namespace FineZoom3::NodeDebugUI
 			return result;
 		}
 
-		RE::NiMatrix3 AddTestRotation(const RE::NiMatrix3& a_rotation, const RotationAngles& a_angles)
+		RE::NiMatrix3 AddRotation(const RE::NiMatrix3& a_rotation, const RotationAngles& a_angles)
 		{
-			auto result = Multiply(a_rotation, RotationX(a_angles.pitch * kDegreesToRadians));
-			result = Multiply(result, RotationY(a_angles.yaw * kDegreesToRadians));
-			return Multiply(result, RotationZ(a_angles.roll * kDegreesToRadians));
+			auto result = Multiply(a_rotation, RotationX(a_angles.x * kDegreesToRadians));
+			result = Multiply(result, RotationY(a_angles.y * kDegreesToRadians));
+			return Multiply(result, RotationZ(a_angles.z * kDegreesToRadians));
 		}
 
 		bool SameRotation(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs)
@@ -290,7 +322,7 @@ namespace FineZoom3::NodeDebugUI
 			return true;
 		}
 
-		RE::NiNode* GetOrInsertInertiaTestBone(
+		RE::NiNode* GetOrInsertChestHelper(
 			RE::NiAVObject* a_root,
 			RE::NiAVObject* a_target,
 			const RE::BSFixedString& a_targetName)
@@ -299,15 +331,15 @@ namespace FineZoom3::NodeDebugUI
 				return nullptr;
 			}
 
-			static const RE::BSFixedString kHelperBoneName{ kInertiaTestBoneName };
+			static const RE::BSFixedString kHelperBoneName{ kChestHelperName };
 			if (auto* existing = a_root->GetObjectByName(kHelperBoneName)) {
 				auto* existingNode = existing->IsNode();
 				if (existingNode && existingNode->GetObjectByName(a_targetName) == a_target) {
 					return existingNode;
 				}
 				logger::warn(
-					"Inertia helper test: found '{}' but it does not contain the resolved '{}'; refusing to alter the scene tree",
-					kInertiaTestBoneName,
+					"Chest helper: found '{}' but it does not contain the resolved '{}'; refusing to alter the scene tree",
+					kChestHelperName,
 					a_targetName.c_str());
 				spdlog::default_logger()->flush();
 				return nullptr;
@@ -315,7 +347,7 @@ namespace FineZoom3::NodeDebugUI
 
 			auto* parent = a_target->parent;
 			if (!parent) {
-				logger::warn("Inertia helper test: target '{}' has no parent node", a_targetName.c_str());
+				logger::warn("Chest helper: target '{}' has no parent node", a_targetName.c_str());
 				spdlog::default_logger()->flush();
 				return nullptr;
 			}
@@ -328,14 +360,14 @@ namespace FineZoom3::NodeDebugUI
 				}
 			}
 			if (!foundTarget) {
-				logger::warn("Inertia helper test: target '{}' is missing from its parent node's child list", a_targetName.c_str());
+				logger::warn("Chest helper: target '{}' is missing from its parent node's child list", a_targetName.c_str());
 				spdlog::default_logger()->flush();
 				return nullptr;
 			}
 
 			auto* inserted = new RE::NiNode(1);
 			if (!inserted) {
-				SetStatus("Could not allocate the Inertia test helper node.");
+				SetStatus("Could not allocate the Chest helper node.");
 				return nullptr;
 			}
 			g_helperBones.emplace_back(inserted);
@@ -352,15 +384,102 @@ namespace FineZoom3::NodeDebugUI
 			inserted->AttachChild(a_target, true);
 
 			logger::info(
-				"Inserted Inertia test helper '{}' above '{}' (0x{:X})",
-				kInertiaTestBoneName,
+				"Inserted Chest helper '{}' above '{}' (0x{:X})",
+				kChestHelperName,
 				a_targetName.c_str(),
 				reinterpret_cast<std::uintptr_t>(a_target));
 			spdlog::default_logger()->flush();
 			return inserted;
 		}
 
-		void TestInertiaHelperBone(const RotationAngles& a_angles)
+		void RestoreRotation()
+		{
+			if (g_rotationActive && g_rotationNode &&
+				SameRotation(g_rotationNode->local.rotate, g_rotationLastWritten)) {
+				g_rotationNode->local.rotate = g_rotationBaseline;
+			}
+			g_rotationNode.reset();
+			g_rotationActive = false;
+		}
+
+		void UpdateHelperRotation(bool a_aiming)
+		{
+			if (!a_aiming) {
+				RestoreRotation();
+				g_rotationRoot.reset();
+				g_rotationAttempted = false;
+				g_rotationNeedsApply = true;
+				g_rotationWasPreviewing = false;
+				return;
+			}
+
+			auto* player = RuntimeAccess::GetPlayerCharacter();
+			auto* root = player ? player->Get3D(true) : nullptr;
+			if (root != g_rotationRoot.get()) {
+				RestoreRotation();
+				g_rotationRoot = root;
+				g_rotationAttempted = false;
+				g_rotationNeedsApply = true;
+			}
+
+			const bool previewing = g_settingsWindow && g_settingsWindow->IsOpen.load();
+			if (g_rotationWasPreviewing && !previewing) {
+				g_rotationNeedsApply = true;
+			}
+			g_rotationWasPreviewing = previewing;
+			const auto& settings = GetSettings();
+			if (settings.pitch == 0.0F && settings.yaw == 0.0F && settings.roll == 0.0F) {
+				RestoreRotation();
+				g_rotationAttempted = false;
+				g_rotationNeedsApply = false;
+				return;
+			}
+			if (!root) {
+				return;
+			}
+			static const RE::BSFixedString helperName{ kChestHelperName };
+			if (g_testActive && g_testNode && root->GetObjectByName(helperName) == g_testNode.get()) {
+				g_rotationAttempted = false;
+				g_rotationNeedsApply = true;
+				return;
+			}
+			if (!g_rotationNode && !g_rotationAttempted) {
+				g_rotationAttempted = true;
+				static const RE::BSFixedString chestName{ "Chest" };
+				auto* chest = root->GetObjectByName(chestName);
+				if (!chest) {
+					g_rotationAttempted = false;
+					SetStatus("Cannot rotate viewmodel: Chest was not found.");
+					logger::warn("Cannot rotate viewmodel: Chest was not found");
+					return;
+				}
+				auto* helper = GetOrInsertChestHelper(root, chest, chestName);
+				if (!helper) {
+					g_rotationAttempted = false;
+					SetStatus("Cannot rotate viewmodel: Chest helper insertion failed.");
+					return;
+				}
+				g_rotationNode = helper;
+				g_rotationNeedsApply = true;
+			}
+			if (!g_rotationNode) {
+				return;
+			}
+			if (!g_rotationNeedsApply) {
+				return;
+			}
+			if (!g_rotationActive || !SameRotation(g_rotationNode->local.rotate, g_rotationLastWritten)) {
+				g_rotationBaseline = g_rotationNode->local.rotate;
+			}
+			// The settings' yaw/roll/pitch drive the node's X/Y/Z axes respectively.
+			const RotationAngles angles{ settings.yaw, settings.roll, settings.pitch };
+			g_rotationLastWritten = AddRotation(g_rotationBaseline, angles);
+			g_rotationNode->local.rotate = g_rotationLastWritten;
+			g_rotationActive = true;
+			g_rotationNeedsApply = false;
+		}
+
+		void ApplyToChestHelper(const RotationAngles& a_angles)
 		{
 			ScanNodes();
 
@@ -375,14 +494,14 @@ namespace FineZoom3::NodeDebugUI
 			auto* chest = root->GetObjectByName(kChestNodeName);
 			if (!chest) {
 				SetStatus("GetObjectByName could not find Chest in Get3D(true).");
-				logger::warn("Inertia helper test: Chest was not found under Get3D(true)");
+				logger::warn("Chest helper: Chest was not found under Get3D(true)");
 				spdlog::default_logger()->flush();
 				return;
 			}
 
-			auto* helper = GetOrInsertInertiaTestBone(root, chest, kChestNodeName);
+			auto* helper = GetOrInsertChestHelper(root, chest, kChestNodeName);
 			if (!helper) {
-				SetStatus("Could not insert or resolve the Inertia test helper above Chest.");
+				SetStatus("Could not insert or resolve the Chest helper.");
 				return;
 			}
 
@@ -394,10 +513,10 @@ namespace FineZoom3::NodeDebugUI
 				std::string path;
 				std::uint32_t depth = 0;
 				if (!BuildNodePath(root, helper, path, depth)) {
-					SetStatus("The Inertia helper was created but its path could not be resolved.");
+					SetStatus("The Chest helper was created but its path could not be resolved.");
 					return;
 				}
-				g_nodes.push_back({ RE::NiPointer<RE::NiAVObject>{ helper }, kInertiaTestBoneName, path, depth });
+				g_nodes.push_back({ RE::NiPointer<RE::NiAVObject>{ helper }, kChestHelperName, path, depth });
 				entry = std::prev(g_nodes.end());
 			}
 
@@ -405,7 +524,7 @@ namespace FineZoom3::NodeDebugUI
 			SelectNode(nodeIndex);
 			ApplyTest(a_angles);
 			logger::info(
-				"Inertia helper test selected '{}' above Chest (0x{:X})",
+				"Selected Chest helper '{}' above Chest (0x{:X})",
 				entry->path,
 				reinterpret_cast<std::uintptr_t>(helper));
 			spdlog::default_logger()->flush();
@@ -437,24 +556,44 @@ namespace FineZoom3::NodeDebugUI
 				SetStatus("Selected node is no longer valid. Scan again.");
 				return;
 			}
+			if (selected == g_rotationNode.get()) {
+				RestoreRotation();
+				g_rotationAttempted = false;
+			}
 			RestoreTest();
 			g_testNode = g_nodes[g_selectedNode].object;
 			g_testBaseline = selected->local.rotate;
-			g_testLastWritten = AddTestRotation(g_testBaseline, a_angles);
+			g_testLastWritten = AddRotation(g_testBaseline, a_angles);
 			g_testActive = true;
 			selected->local.rotate = g_testLastWritten;
-			SetStatus("Applied the entered pitch, yaw, and roll once.");
+			SetStatus("Applied the entered rotation once.");
 			PublishNodes();
-			logger::info("Testing node '{}' (0x{:X}) with pitch={:.2f}, yaw={:.2f}, roll={:.2f} degrees",
+			logger::info("Testing node '{}' (0x{:X}) with x={:.2f}, y={:.2f}, z={:.2f} degrees",
 				g_nodes[g_selectedNode].path,
 				reinterpret_cast<std::uintptr_t>(selected),
-				a_angles.pitch,
-				a_angles.yaw,
-				a_angles.roll);
+				a_angles.x,
+				a_angles.y,
+				a_angles.z);
 			spdlog::default_logger()->flush();
 		}
 
 		void ProcessPendingCommands();
+
+		void ScheduleGameTask()
+		{
+			if (const auto* task = F4SE::GetTaskInterface()) {
+				if (!g_previewTaskPending.exchange(true)) {
+					task->AddTask([] {
+						g_previewTaskPending = false;
+						ProcessPendingCommands();
+						UpdateHelperRotation(IsPlayerAiming());
+					});
+				}
+			} else {
+				SetStatus("F4SE task interface unavailable; settings cannot be applied while controls are blocked.");
+				logger::error("Cannot schedule UI actions: F4SE task interface unavailable");
+			}
+		}
 
 		void QueueCommand(const Command& a_command)
 		{
@@ -462,10 +601,7 @@ namespace FineZoom3::NodeDebugUI
 				std::lock_guard lock{ g_uiMutex };
 				g_commands.push_back(a_command);
 			}
-			// A blocking window pauses player controls, so don't rely on PerFrameUpdate alone.
-			if (const auto* task = F4SE::GetTaskInterface()) {
-				task->AddTask([] { ProcessPendingCommands(); });
-			}
+			ScheduleGameTask();
 		}
 
 		bool AnglesInRange(const RotationAngles& a_angles)
@@ -473,7 +609,7 @@ namespace FineZoom3::NodeDebugUI
 			const auto valid = [](float a_value) {
 				return std::isfinite(a_value) && a_value >= -180.0F && a_value <= 180.0F;
 			};
-			return valid(a_angles.pitch) && valid(a_angles.yaw) && valid(a_angles.roll);
+			return valid(a_angles.x) && valid(a_angles.y) && valid(a_angles.z);
 		}
 
 		void RunCommand(const Command& a_command)
@@ -494,7 +630,7 @@ namespace FineZoom3::NodeDebugUI
 				break;
 			case CommandType::kInsertHelper:
 				if (AnglesInRange(a_command.angles)) {
-					TestInertiaHelperBone(a_command.angles);
+					ApplyToChestHelper(a_command.angles);
 				} else {
 					SetStatus("Enter pitch, yaw, and roll from -180 to 180 degrees.");
 				}
@@ -503,6 +639,25 @@ namespace FineZoom3::NodeDebugUI
 				RestoreTest();
 				SetStatus("Test rotation restored where possible; the helper remains as an identity pass-through.");
 				PublishNodes();
+				break;
+			case CommandType::kSettings:
+				if (!ValidSettings(a_command.settings)) {
+					SetStatus("Invalid settings; changes were not applied.");
+					break;
+				}
+				if (!CanApplyZoomSettings(a_command.settings)) {
+					SetStatus("Settings exceed the current weapon's numeric range; changes were not applied.");
+					logger::error("Settings exceed the current weapon's numeric range");
+					break;
+				}
+				SetSettings(a_command.settings);
+				RefreshZoomSettings();
+				g_rotationNeedsApply = true;
+				if (!SaveSettings(a_command.settings)) {
+					SetStatus("Settings applied, but saving failed. Check the log.");
+				} else {
+					SetStatus("Settings applied and saved.");
+				}
 				break;
 			}
 		}
@@ -544,15 +699,14 @@ namespace FineZoom3::NodeDebugUI
 			ImGuiMCP::Text("%s", testActive ? "Test rotation active" : "No test rotation");
 
 			ImGuiMCP::Separator();
-			ImGuiMCP::InputFloat("Pitch", &g_uiAngles.pitch, 1.0F, 10.0F, "%.1f");
-			ImGuiMCP::InputFloat("Yaw", &g_uiAngles.yaw, 1.0F, 10.0F, "%.1f");
-			ImGuiMCP::InputFloat("Roll", &g_uiAngles.roll, 1.0F, 10.0F, "%.1f");
+			const RotationAngles angles{ g_uiSettings.yaw, g_uiSettings.roll, g_uiSettings.pitch };
+			ImGuiMCP::Text("Uses the angles from Settings.");
 			if (ImGuiMCP::Button("Apply To Selected")) {
-				QueueCommand({ CommandType::kApply, -1, g_uiAngles });
+				QueueCommand({ CommandType::kApply, -1, angles });
 			}
 			ImGuiMCP::SameLine();
 			if (ImGuiMCP::Button("Insert Chest Helper + Apply")) {
-				QueueCommand({ CommandType::kInsertHelper, -1, g_uiAngles });
+				QueueCommand({ CommandType::kInsertHelper, -1, angles });
 			}
 
 			ImGuiMCP::Separator();
@@ -570,6 +724,123 @@ namespace FineZoom3::NodeDebugUI
 				}
 			}
 			ImGuiMCP::EndChild();
+		}
+
+		void __stdcall RenderSettings()
+		{
+			bool changed = false;
+			changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::InputFloat("Minimum zoom ratio", &g_uiSettings.minZoomRatio, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::InputFloat("Maximum zoom ratio", &g_uiSettings.maxZoomRatio, 0.1F, 1.0F, "%.3f");
+			ImGuiMCP::TextWrapped("Zoom ratios are relative to the weapon's original multiplier.");
+			ImGuiMCP::Separator();
+			changed |= ImGuiMCP::InputFloat("Camera offset X", &g_uiSettings.offsetX, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::InputFloat("Camera offset Y", &g_uiSettings.offsetY, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::InputFloat("Camera offset Z", &g_uiSettings.offsetZ, 0.1F, 1.0F, "%.3f");
+			ImGuiMCP::TextWrapped("Offsets are added to the weapon's original camera offset while aiming.");
+			ImGuiMCP::Separator();
+			changed |= ImGuiMCP::InputFloat("Yaw", &g_uiSettings.yaw, 1.0F, 10.0F, "%.1f");
+			changed |= ImGuiMCP::InputFloat("Pitch", &g_uiSettings.pitch, 1.0F, 10.0F, "%.1f");
+			changed |= ImGuiMCP::InputFloat("Roll", &g_uiSettings.roll, 1.0F, 10.0F, "%.1f");
+			if (changed && ValidSettings(g_uiSettings)) {
+				QueueCommand({ CommandType::kSettings, -1, {}, g_uiSettings });
+			}
+			if (!ValidSettings(g_uiSettings)) {
+				ImGuiMCP::TextWrapped("Step and ratios must be positive, maximum must be at least minimum, and angles must be between -180 and 180.");
+			}
+			std::string status;
+			{
+				std::lock_guard lock{ g_uiMutex };
+				status = g_uiStatus;
+			}
+			if (!status.empty()) {
+				ImGuiMCP::TextWrapped("%s", status.c_str());
+			}
+			if (ImGuiMCP::Button("Open Node Debugger") && g_window) {
+				if (g_settingsWindow) {
+					g_settingsWindow->IsOpen = false;
+				}
+				g_window->IsOpen = true;
+				QueueCommand({ CommandType::kScan });
+			}
+			if (g_settingsWindow && g_settingsWindow->IsOpen.load()) {
+				ImGuiMCP::SameLine();
+				if (ImGuiMCP::Button("Close")) {
+					g_settingsWindow->IsOpen = false;
+					ScheduleGameTask();
+				}
+			}
+		}
+
+		void __stdcall RenderSettingsWindow()
+		{
+			ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 500.0F, 600.0F }, ImGuiMCP::ImGuiCond_FirstUseEver);
+			bool open = true;
+			if (ImGuiMCP::Begin("Scroll Zoom ReFined Settings##ScrollZoomSettings", &open, 0)) {
+				RenderSettings();
+			}
+			ImGuiMCP::End();
+			if (!open && g_settingsWindow) {
+				g_settingsWindow->IsOpen = false;
+			}
+			ScheduleGameTask();
+		}
+
+		void __stdcall RenderSettingsSection()
+		{
+			if (ImGuiMCP::Button("Open Settings") && g_settingsWindow) {
+				g_settingsWindow->IsOpen = true;
+				ScheduleGameTask();
+			}
+
+			ImGuiMCP::Separator();
+			ImGuiMCP::Text("Open settings key");
+			const auto currentKey = F4SEMenuFramework::Hotkeys::GetBinding(kSettingsHotkeyId);
+			auto currentMods = F4SEMenuFramework::Hotkeys::GetModifiers(kSettingsHotkeyId);
+			const char* preview = "UNKNOWN";
+			for (const auto& option : kKeyOptions) {
+				if (option.code == currentKey) {
+					preview = option.name;
+					break;
+				}
+			}
+
+			bool modsChanged = false;
+			const auto modifierBox = [&](const char* a_label, unsigned int a_mask) {
+				bool enabled = (currentMods & a_mask) != 0;
+				if (ImGuiMCP::Checkbox(a_label, &enabled)) {
+					currentMods = enabled ? (currentMods | a_mask) : (currentMods & ~a_mask);
+					modsChanged = true;
+				}
+				ImGuiMCP::SameLine();
+			};
+			modifierBox("Ctrl", HotkeyMod::Ctrl);
+			modifierBox("Shift", HotkeyMod::Shift);
+			modifierBox("Alt", HotkeyMod::Alt);
+			ImGuiMCP::NewLine();
+
+			auto newKey = currentKey;
+			if (ImGuiMCP::BeginCombo("Key##SettingsHotkey", preview, 0)) {
+				for (const auto& option : kKeyOptions) {
+					if (option.code == 0 || option.code >= 256) {
+						continue;
+					}
+					if (ImGuiMCP::Selectable(option.name, option.code == currentKey, 0, ImGuiMCP::ImVec2{ 0.0F, 0.0F })) {
+						newKey = option.code;
+						modsChanged = true;
+					}
+				}
+				ImGuiMCP::EndCombo();
+			}
+
+			if (modsChanged) {
+				if (F4SEMenuFramework::Hotkeys::HasConflictWithModifiers(newKey, currentMods, kSettingsHotkeyId)) {
+					ImGuiMCP::TextWrapped("That key is already bound by another hotkey; the binding was not changed.");
+				} else {
+					F4SEMenuFramework::Hotkeys::SetBindingWithModifiers(kSettingsHotkeyId, newKey, currentMods);
+				}
+			}
+			ImGuiMCP::TextWrapped("The binding is saved by F4SE Menu Framework.");
 		}
 
 		void __stdcall RenderWindow()
@@ -595,14 +866,11 @@ namespace FineZoom3::NodeDebugUI
 
 		void __stdcall OnHotkey()
 		{
-			if (!g_window) {
+			if (!g_settingsWindow) {
 				return;
 			}
-			const bool open = !g_window->IsOpen.load();
-			g_window->IsOpen = open;
-			if (open) {
-				QueueCommand({ CommandType::kScan });
-			}
+			g_settingsWindow->IsOpen = !g_settingsWindow->IsOpen.load();
+			ScheduleGameTask();
 		}
 	}
 
@@ -615,9 +883,17 @@ namespace FineZoom3::NodeDebugUI
 		}
 
 		F4SEMenuFramework::SetSection("Scroll Zoom ReFined");
+		g_uiSettings = GetSettings();
+		F4SEMenuFramework::AddSectionItem("Settings", RenderSettingsSection);
 		F4SEMenuFramework::AddSectionItem("Node Debugger", RenderContent);
 		g_window = F4SEMenuFramework::AddWindow(RenderWindow, true);
-		F4SEMenuFramework::Hotkeys::Register("ScrollZoomReFined.NodeDebugger", DIK::F6, OnHotkey);
+		g_settingsWindow = F4SEMenuFramework::AddWindow(RenderSettingsWindow, true);
+		if (!g_window || !g_settingsWindow) {
+			logger::error("Failed to create one or more Scroll Zoom ReFined windows");
+		}
+		if (F4SEMenuFramework::Hotkeys::Register(kSettingsHotkeyId, DIK::F6, OnHotkey) < 0) {
+			logger::error("Failed to register Scroll Zoom ReFined settings hotkey");
+		}
 		logger::info("Registered Scroll Zoom ReFined node debugger with F4SE Menu Framework");
 		spdlog::default_logger()->flush();
 	}
@@ -627,6 +903,11 @@ namespace FineZoom3::NodeDebugUI
 		ProcessPendingCommands();
 	}
 
+	void UpdateRotation(bool a_aiming)
+	{
+		UpdateHelperRotation(a_aiming);
+	}
+
 	void Reset()
 	{
 		{
@@ -634,12 +915,16 @@ namespace FineZoom3::NodeDebugUI
 			g_commands.clear();
 		}
 		RestoreTest();
+		UpdateHelperRotation(false);
 		g_nodes.clear();
 		g_selectedNode = -1;
 		PublishNodes();
 		SetStatus("Scene reset. Press Scan after loading.");
 		if (g_window) {
 			g_window->IsOpen = false;
+		}
+		if (g_settingsWindow) {
+			g_settingsWindow->IsOpen = false;
 		}
 	}
 

@@ -20,3 +20,8 @@ target("scroll_zoom_refined")
     add_includedirs("src")
     add_files("src/*.cpp")
     set_pcxxheader("src/PCH.h")
+
+target("settings_tests")
+    set_default(false)
+    set_kind("binary")
+    add_files("tests/SettingsTests.cpp")
