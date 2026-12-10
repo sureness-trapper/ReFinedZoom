@@ -24,10 +24,25 @@ restored when aiming ends, if the transform has not been changed by another
 system. The helper remains in the scene as an identity pass-through after
 restoration. Preview and node insertion require in-game validation.
 
-Valid changes apply immediately and are saved globally, not per weapon, in
-`scroll_zoom_refined\master_settings.json` next to the plugin DLL
-(`Data\F4SE\Plugins\`). The old Documents text file is no longer read. Invalid
-values are not applied. Save failures are shown in the UI and logged.
+Valid changes apply immediately, globally rather than per weapon, but are not
+saved automatically. Use **Save** before switching profiles or exiting.
+Invalid values are not applied. Save failures are shown in the UI and logged.
+The old Documents text file is no longer read.
+
+The settings window manages profiles containing all settings. The undeletable
+**Default** profile uses `scroll_zoom_refined\master_settings.json`
+next to the plugin DLL (`Data\F4SE\Plugins\`). Other profiles use individual
+JSON files in `scroll_zoom_refined\profiles`. Choose a profile in the dropdown
+to load it. **Create new profile** creates and activates a profile with default
+values. **Duplicate current profile** creates and activates a profile containing
+the current values, including unsaved edits. Neither overwrites existing profiles.
+The active profile is remembered in `scroll_zoom_refined\active_profile.txt`.
+F7 cycles through Default and then profiles in alphabetical order;
+configure the key in the framework's Settings section.
+Mouse 4 and Mouse 5 are also available when supported by the installed F4SE
+Menu Framework version. Mouse bindings may also activate the game's controls.
+An older custom profile named `Default` appears as `Default (profile)` to
+distinguish it from the built-in profile.
 
 The **Open Node Debugger** button opens the debugger, which scans the
 first-person scene tree returned by `player->Get3D(true)`, logs whether it

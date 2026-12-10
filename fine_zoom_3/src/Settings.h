@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <istream>
@@ -7,6 +8,7 @@
 #include <limits>
 #include <ostream>
 #include <string>
+#include <vector>
 
 namespace FineZoom3
 {
@@ -54,6 +56,27 @@ namespace FineZoom3
 	inline constexpr const char* kSettingsKeys[] = {
 		"zoomStep", "minZoomRatio", "maxZoomRatio", "offsetX", "offsetY", "offsetZ", "yaw", "pitch", "roll"
 	};
+
+	inline constexpr const char* kMasterProfile = "Master settings";
+	inline constexpr const char* kDefaultProfileLabel = "Default";
+
+	inline bool SameProfileName(const std::string& a_left, const std::string& a_right)
+	{
+		const auto lower = [](char c) {
+			return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+		};
+		return a_left.size() == a_right.size() &&
+			std::equal(a_left.begin(), a_left.end(), a_right.begin(),
+				[&](char a, char b) { return lower(a) == lower(b); });
+	}
+
+	inline std::string ProfileDisplayName(const std::string& a_name)
+	{
+		if (SameProfileName(a_name, kMasterProfile)) {
+			return kDefaultProfileLabel;
+		}
+		return SameProfileName(a_name, kDefaultProfileLabel) ? a_name + " (profile)" : a_name;
+	}
 
 	inline bool ReadSettings(std::istream& a_input, Settings& a_settings)
 	{
@@ -120,8 +143,44 @@ namespace FineZoom3
 		a_output << "}\n";
 	}
 
+	// Profile names become file names, so they are limited to plain ASCII characters.
+	inline bool ValidProfileName(const std::string& a_name)
+	{
+		if (a_name.empty() || a_name.size() > 64 || a_name.front() == ' ' || a_name.back() == ' ') {
+			return false;
+		}
+		for (const char c : a_name) {
+			const bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+				(c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-';
+			if (!allowed) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	inline std::string NextProfileName(const std::vector<std::string>& a_profiles)
+	{
+		for (std::size_t number = 1;; ++number) {
+			const auto name = "Profile " + std::to_string(number);
+			if (std::none_of(a_profiles.begin(), a_profiles.end(),
+					[&](const auto& profile) { return SameProfileName(profile, name); })) {
+				return name;
+			}
+		}
+	}
+
 	const Settings& GetSettings();
+	const std::string& GetActiveProfile();
 	void LoadSettings();
-	bool SaveSettings(const Settings& a_settings);
+	std::vector<std::string> ListProfiles();
+	bool LoadProfile(const std::string& a_name, Settings& a_settings);
+	bool SaveProfile(const std::string& a_name, const Settings& a_settings);
+	bool CreateProfile(const std::string& a_name, const Settings& a_settings);
+	bool DeleteProfile(const std::string& a_name);
+	bool ActivateProfile(const std::string& a_name, const Settings& a_settings);
 	void SetSettings(const Settings& a_settings);
+#ifdef SCROLL_ZOOM_SETTINGS_TEST
+	void SetTestSettingsDirectory(const std::string& a_directory);
+#endif
 }

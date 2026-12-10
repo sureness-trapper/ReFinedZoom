@@ -1,7 +1,35 @@
 #include "../src/Settings.h"
 
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <sstream>
+
+#include <Windows.h>
+
+namespace
+{
+	struct TestDirectory
+	{
+		std::filesystem::path path;
+		bool owned{ false };
+		~TestDirectory()
+		{
+			if (!owned) {
+				return;
+			}
+			std::error_code error;
+			std::filesystem::remove(path / "profiles" / "Profile 1.json.tmp", error);
+			std::filesystem::remove(path / "profiles" / "Profile 1.json", error);
+			std::filesystem::remove(path / "profiles" / "Profile 2.json", error);
+			std::filesystem::remove(path / "profiles" / "Default.json", error);
+			std::filesystem::remove(path / "profiles", error);
+			std::filesystem::remove(path / "master_settings.json", error);
+			std::filesystem::remove(path / "active_profile.txt", error);
+			std::filesystem::remove(path, error);
+		}
+	};
+}
 
 int main()
 {
@@ -72,6 +100,114 @@ int main()
 	std::istringstream extra(extraSource.str() + "extra");
 	if (FineZoom3::ReadSettings(extra, loaded)) {
 		return 11;
+	}
+	if (!FineZoom3::ValidProfileName("Long Range-1_a") || FineZoom3::ValidProfileName("") ||
+		FineZoom3::ValidProfileName("..\\evil") || FineZoom3::ValidProfileName(" padded") ||
+		FineZoom3::ValidProfileName(std::string(65, 'a'))) {
+		return 12;
+	}
+	if (FineZoom3::NextProfileName({}) != "Profile 1" ||
+		FineZoom3::NextProfileName({ "profile 1", "Profile 3" }) != "Profile 2" ||
+		FineZoom3::NextProfileName({ "Profile 1", "Profile 2" }) != "Profile 3") {
+		return 13;
+	}
+	if (FineZoom3::ProfileDisplayName(FineZoom3::kMasterProfile) != "Default" ||
+		FineZoom3::ProfileDisplayName("default") != "default (profile)") {
+		return 25;
+	}
+	TestDirectory directory{ std::filesystem::temp_directory_path() /
+		("scroll-zoom-settings-test-" + std::to_string(::GetCurrentProcessId())) };
+	std::error_code error;
+	if (!std::filesystem::create_directory(directory.path, error)) {
+		return 14;
+	}
+	directory.owned = true;
+	FineZoom3::SetTestSettingsDirectory(directory.path.string());
+	FineZoom3::LoadSettings();
+	if (FineZoom3::GetActiveProfile() != FineZoom3::kMasterProfile ||
+		FineZoom3::ListProfiles() != std::vector<std::string>{ FineZoom3::kMasterProfile }) {
+		return 15;
+	}
+	FineZoom3::Settings master;
+	master.yaw = 23.0F;
+	if (!FineZoom3::SaveProfile(FineZoom3::kMasterProfile, master) ||
+		FineZoom3::DeleteProfile("MASTER SETTINGS") ||
+		FineZoom3::CreateProfile("master settings", FineZoom3::Settings{}) ||
+		FineZoom3::CreateProfile("DEFAULT", FineZoom3::Settings{})) {
+		return 16;
+	}
+	const FineZoom3::Settings defaults;
+	if (!FineZoom3::CreateProfile("Profile 1", defaults) ||
+		FineZoom3::CreateProfile("profile 1", master) ||
+		!FineZoom3::LoadProfile("Profile 1", loaded) ||
+		loaded.yaw != defaults.yaw || loaded.zoomStep != defaults.zoomStep ||
+		!FineZoom3::ActivateProfile("Profile 1", loaded)) {
+		return 17;
+	}
+	auto edited = settings;
+	edited.pitch = 42.0F;
+	if (!FineZoom3::SaveProfile(FineZoom3::GetActiveProfile(), edited)) {
+		return 18;
+	}
+	FineZoom3::LoadSettings();
+	if (FineZoom3::GetActiveProfile() != "Profile 1" || FineZoom3::GetSettings().pitch != 42.0F ||
+		!FineZoom3::LoadProfile(FineZoom3::kMasterProfile, loaded) || loaded.yaw != 23.0F ||
+		loaded.pitch != 0.0F) {
+		return 19;
+	}
+	edited.pitch = 84.0F;
+	FineZoom3::SetSettings(edited);
+	FineZoom3::LoadSettings();
+	if (FineZoom3::GetSettings().pitch != 42.0F) {
+		return 26;
+	}
+	FineZoom3::SetSettings(edited);
+	if (!FineZoom3::CreateProfile("Profile 2", FineZoom3::GetSettings()) ||
+		!FineZoom3::ActivateProfile("Profile 2", FineZoom3::GetSettings())) {
+		return 27;
+	}
+	FineZoom3::LoadSettings();
+	const auto& duplicate = FineZoom3::GetSettings();
+	if (FineZoom3::GetActiveProfile() != "Profile 2" || duplicate.pitch != 84.0F ||
+		duplicate.zoomStep != edited.zoomStep || duplicate.minZoomRatio != edited.minZoomRatio ||
+		duplicate.maxZoomRatio != edited.maxZoomRatio || duplicate.offsetX != edited.offsetX ||
+		duplicate.offsetY != edited.offsetY || duplicate.offsetZ != edited.offsetZ ||
+		duplicate.yaw != edited.yaw || duplicate.roll != edited.roll ||
+		!FineZoom3::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F) {
+		return 28;
+	}
+	{
+		std::ofstream legacyDefault(directory.path / "profiles" / "Default.json");
+		FineZoom3::WriteSettings(legacyDefault, edited);
+	}
+	if (!FineZoom3::LoadProfile("Default", loaded) || loaded.pitch != 84.0F ||
+		!FineZoom3::LoadProfile(FineZoom3::kMasterProfile, loaded) || loaded.yaw != 23.0F ||
+		!FineZoom3::ActivateProfile("Default", edited)) {
+		return 29;
+	}
+	FineZoom3::LoadSettings();
+	if (FineZoom3::GetActiveProfile() != "Default" || FineZoom3::GetSettings().pitch != 84.0F ||
+		!FineZoom3::DeleteProfile("Default")) {
+		return 30;
+	}
+	if (!FineZoom3::ActivateProfile("Missing profile", defaults)) {
+		return 23;
+	}
+	FineZoom3::LoadSettings();
+	if (FineZoom3::GetActiveProfile() != FineZoom3::kMasterProfile || FineZoom3::GetSettings().yaw != 23.0F) {
+		return 24;
+	}
+	if (!FineZoom3::ActivateProfile(FineZoom3::kMasterProfile, loaded)) {
+		return 20;
+	}
+	FineZoom3::LoadSettings();
+	if (FineZoom3::GetActiveProfile() != FineZoom3::kMasterProfile || FineZoom3::GetSettings().yaw != 23.0F ||
+		!FineZoom3::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F) {
+		return 21;
+	}
+	if (!FineZoom3::DeleteProfile("Profile 1") || !FineZoom3::DeleteProfile("Profile 2") ||
+		FineZoom3::ListProfiles() != std::vector<std::string>{ FineZoom3::kMasterProfile }) {
+		return 22;
 	}
 	return 0;
 }
