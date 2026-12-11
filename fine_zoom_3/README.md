@@ -15,8 +15,7 @@ original offsets while aiming. By default, limits are ratios relative to each
 weapon's original multiplier. Enable **Absolute zoom limits** to use them as
 direct zoom multipliers instead. Switching modes retains the entered numbers
 and may immediately clamp the current zoom. Equal minimum and maximum values
-lock the zoom at that value. The mode is saved per profile; existing profiles
-retain their saved limits and default to relative limits. For compatibility, the JSON
+lock the zoom at that value. The mode is saved per profile. The JSON
 fields remain named `minZoomRatio` and `maxZoomRatio` in both modes.
 Offsets default to zero and are restored on aim end when still owned by the
 plugin. On aim-in and aim-out, offsets and model rotation transition between
@@ -79,7 +78,7 @@ when the weapon workbench closes, rather than by a periodic weapon check.
 The active profile is not saved; it is chosen by matching on load. The global debug
 logging flag is stored in `Data\F4SE\Plugins\refined_zoom.json` and toggled
 by **Debug logging** in the framework's Settings section (default: `false`);
-it applies immediately. Earlier profile locations are not migrated automatically.
+it applies immediately.
 Mouse 4 cycles through the winning profiles in ascending layer order. If no profile
 matches, cycling uses the built-in defaults. Configure the key in
 the framework's Settings section. Existing saved key bindings are preserved.

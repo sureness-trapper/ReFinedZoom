@@ -149,10 +149,7 @@ namespace FineZoom3
 					valid = false;
 					break;
 				}
-				if (key == "activeProfile") {
-					std::string ignored;
-					valid = ReadRuleString(input, ignored);
-				} else if (key == "debugLogging" && !debugSeen) {
+				if (key == "debugLogging" && !debugSeen) {
 					debugSeen = true;
 					valid = static_cast<bool>(input >> std::boolalpha >> a_debug);
 				} else {

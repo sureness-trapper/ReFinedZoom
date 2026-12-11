@@ -31,8 +31,6 @@ namespace
 			std::filesystem::remove(profiles, error);
 			std::filesystem::remove(path / "refined_zoom.json", error);
 			std::filesystem::remove(path / "refined_zoom.json.tmp", error);
-			std::filesystem::remove(path / "master_settings.json", error);
-			std::filesystem::remove(path / "active_profile.txt", error);
 			std::filesystem::remove(path, error);
 		}
 	};
@@ -504,13 +502,6 @@ int main()
 	}
 	directory.owned = true;
 	FineZoom3::SetTestSettingsDirectory(directory.path.string());
-	const std::string legacyMaster = "legacy master settings must remain unchanged\n";
-	{
-		std::ofstream oldMaster(directory.path / "master_settings.json");
-		oldMaster << legacyMaster;
-		std::ofstream oldActive(directory.path / "active_profile.txt");
-		oldActive << "Master settings\n";
-	}
 	FineZoom3::LoadSettings();
 	const FineZoom3::Settings defaults;
 	if (!FineZoom3::GetActiveProfile().empty() || !FineZoom3::ListProfiles().empty() ||
@@ -519,11 +510,7 @@ int main()
 		!FineZoom3::GetSettings().seeThroughScopes) {
 		return 15;
 	}
-	std::ifstream oldMaster(directory.path / "master_settings.json");
-	std::stringstream oldMasterContents;
-	oldMasterContents << oldMaster.rdbuf();
-	if (oldMasterContents.str() != legacyMaster ||
-		!FineZoom3::CreateProfile("Master settings", defaults) ||
+	if (!FineZoom3::CreateProfile("Master settings", defaults) ||
 		!FineZoom3::CreateProfile("Default", defaults) ||
 		!FineZoom3::ActivateProfile("Master settings", defaults)) {
 		return 16;
@@ -693,7 +680,7 @@ int main()
 	const auto globalPath = directory.path / "refined_zoom.json";
 	{
 		std::ofstream global(globalPath);
-		global << "{\"activeProfile\":\"Legacy\", \"debugLogging\":true}\n";
+		global << "{\"debugLogging\":true}\n";
 	}
 	LoadSettings();
 	if (!ProfileCacheReady() || spdlog::get_level() != spdlog::level::debug ||
@@ -720,7 +707,7 @@ int main()
 	}
 	{
 		std::ofstream global(globalPath);
-		global << "{\"activeProfile\":\"\", \"debugLogging\":\"yes\"}\n";
+		global << "{\"debugLogging\":\"yes\"}\n";
 	}
 	LoadSettings();
 	if (ProfileCacheReady() || ActivateProfile("", defaults)) {
@@ -736,18 +723,11 @@ int main()
 	}
 	{
 		std::ofstream global(globalPath);
-		global << "{\"activeProfile\":\"\", \"debugLogging\":false}\n";
+		global << "{\"debugLogging\":false}\n";
 	}
 	LoadSettings();
 	if (!ProfileCacheReady() || spdlog::get_level() != spdlog::level::info) {
 		return 70;
-	}
-	oldMaster.close();
-	std::ifstream preservedMaster(directory.path / "master_settings.json");
-	std::stringstream preservedContents;
-	preservedContents << preservedMaster.rdbuf();
-	if (preservedContents.str() != legacyMaster) {
-		return 44;
 	}
 	return 0;
 }
