@@ -29,30 +29,52 @@ restored when aiming ends, if the transform has not been changed by another
 system. The helper remains in the scene as an identity pass-through after
 restoration. Preview and node insertion require in-game validation.
 
-Valid changes apply immediately, globally rather than per weapon, but are not
+Valid changes apply immediately for the active profile, but are not
 saved automatically. Use **Save** before switching profiles or exiting.
 Invalid values are not applied. Save failures are shown in the UI and logged.
 The old Documents text file is no longer read.
 
 The settings window's left panel manages profiles containing all settings.
-Profiles use individual JSON files in `scroll_zoom_refined\profiles` next to
+Profiles use individual JSON files in `scroll_zoom_refined` next to
 the plugin DLL (`Data\F4SE\Plugins\`). There is no special default profile;
-when no profiles exist, unsaved built-in defaults are used. The old
-`scroll_zoom_refined\master_settings.json` is left untouched and is not loaded.
+when no profiles exist, unsaved built-in defaults are used.
 Profiles have signed integer
 **Layer** and **Priority** values. Existing profiles default to 0 for both.
-Until weapon rules are added, every profile matches: the highest priority
-in each layer wins, with alphabetical order breaking existing ties. The profile
-list can be filtered to winners or other profiles; choosing a winner activates it, while choosing another opens
-it for editing without activating it. **Create new profile** and **Duplicate
+Profiles without weapon rules match any weapon. Add rules in the profile panel
+by searching loaded weapon records by name, editor ID, plugin, or hexadecimal
+local form ID. Select a rule and search attachments to add required object
+mods; all listed attachments must be present. Multiple weapon rules are
+alternatives. Select a rule or attachment to remove it, and save the profile
+to apply the changes. Profile JSON requires local IDs as hexadecimal strings,
+for example `"0x001234"`; decimal IDs are not accepted. Records can be
+refreshed after loading a game.
+
+Profiles are cached in memory and refreshed when a save is loaded or a new
+game starts. External edits are picked up then; unsaved UI edits are discarded.
+Create, save, and delete update the cache after the file operation succeeds. If
+any profile cannot be read, the previous settings remain active and matching is
+paused until the files are fixed and a save is loaded again.
+
+On weapon or attachment changes, the highest-priority matching profile in each
+layer wins, with alphabetical order breaking existing ties. The current layer
+is retained if it has a winner; otherwise the lowest matching layer is chosen.
+If nothing matches, the active profile is cleared and unsaved built-in defaults
+are restored; saved profiles are not changed. The profile list can
+be filtered to winners or other profiles; choosing a winner activates it, while
+choosing another opens it for editing without activating it. **Create new profile** and **Duplicate
 current profile** create a profile without overwriting existing profiles and
 open it for editing. If no profile is active, the new profile is activated.
 New profiles are assigned an unused priority in their layer.
+Matching is triggered by equipment and inventory events and when the weapon
+workbench closes, rather than by a periodic weapon check.
 The UI rejects new layer/priority conflicts; existing ties remain editable.
-The active profile is remembered in `scroll_zoom_refined\active_profile.txt`.
-F7 cycles through the winning profiles in ascending layer order. If no profile
-matches, cycling leaves the current settings unchanged. Configure the key in
-the framework's Settings section.
+The active profile and global debug logging flag are stored in
+`Data\F4SE\Plugins\scroll_zoom_refined.json`. Set `"debugLogging": true` for
+diagnostic logging (default: `false`), then load a save or start a new game to
+apply the change. Earlier profile locations are not migrated automatically.
+Mouse 4 cycles through the winning profiles in ascending layer order. If no profile
+matches, cycling uses the built-in defaults. Configure the key in
+the framework's Settings section. Existing saved key bindings are preserved.
 Mouse 4 and Mouse 5 are also available when supported by the installed F4SE
 Menu Framework version. Mouse bindings may also activate the game's controls.
 
@@ -81,12 +103,10 @@ model switch. Changes while aiming also request an immediate reset or, when
 enabling, send `sightedStateEnter` to the subgraph. This does not explicitly
 enable the vanilla scope overlay.
 
-The current build declares support for Fallout 4 1.10.163 and 1.11.240; both
-require in-game validation after the CommonLib migration. Runtime-specific
+The current build declares support for Fallout 4 1.10.163 and 1.11.240. Runtime-specific
 Address Library IDs are used for each version, and game-data
 initialization is queued onto F4SE's game task interface. Use F4SE 0.6.23 or
 newer for runtime 1.10.163, and F4SE 0.7.9 or newer for runtime 1.11.240.
-Chest helper insertion is enabled on both runtimes, but is unverified on 1.11.240.
 
 ## Build
 

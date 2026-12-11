@@ -198,7 +198,7 @@ namespace FineZoom3
 				logger::error("Cannot update See Through Scopes: Papyrus rejected {}", eventName.c_str());
 				return;
 			}
-			logger::info("Queued See Through Scopes {}: {}", a_restore ? "restore" : "prevention", eventName.c_str());
+			logger::debug("Queued See Through Scopes {}: {}", a_restore ? "restore" : "prevention", eventName.c_str());
 		}
 
 		void UpdateSeeThroughScopes(bool a_sighted)
@@ -220,15 +220,15 @@ namespace FineZoom3
 			std::uint32_t a_snapshotNumber,
 			const EquippedWeapon& a_weapon)
 		{
-			logger::info("Scroll Zoom ReFined aiming snapshot {} (zoom multiplier may be adjusted)", a_snapshotNumber);
+			logger::debug("Scroll Zoom ReFined aiming snapshot {} (zoom multiplier may be adjusted)", a_snapshotNumber);
 
 			if (!a_weapon.form) {
-				logger::info("Equipped gun: none");
+				logger::debug("Equipped gun: none");
 				spdlog::default_logger()->flush();
 				return;
 			}
 
-			logger::info("Equipped gun: formID=0x{:08X}", a_weapon.form->GetFormID());
+			logger::debug("Equipped gun: formID=0x{:08X}", a_weapon.form->GetFormID());
 			if (!a_weapon.instanceData) {
 				logger::warn("Aiming snapshot: weapon instance data is unavailable");
 				spdlog::default_logger()->flush();
@@ -238,7 +238,7 @@ namespace FineZoom3
 			auto* zoomData = a_weapon.instanceData->zoomData;
 			auto* rangedData = a_weapon.instanceData->rangedData;
 			if (zoomData) {
-				logger::info(
+				logger::debug(
 					"Zoom data: formID=0x{:08X}, multiplier={:.4f}, overlay={}, "
 					"isModFormID={}, cameraOffset=({:.3f}, {:.3f}, {:.3f})",
 					zoomData->GetFormID(),
@@ -249,13 +249,13 @@ namespace FineZoom3
 					zoomData->zoomData.cameraOffset.y,
 					zoomData->zoomData.cameraOffset.z);
 			} else {
-				logger::info("Zoom data: none");
+				logger::debug("Zoom data: none");
 			}
 
 			if (rangedData) {
-				logger::info("Sighted transition: {:.4f} seconds", rangedData->sightedTransitionSeconds);
+				logger::debug("Sighted transition: {:.4f} seconds", rangedData->sightedTransitionSeconds);
 			} else {
-				logger::info("Ranged data: none");
+				logger::debug("Ranged data: none");
 			}
 
 			spdlog::default_logger()->flush();
@@ -272,7 +272,7 @@ namespace FineZoom3
 					offset.z == g_zoomState.lastOffset.z) {
 					offset = g_zoomState.originalOffset;
 				}
-				logger::info(
+				logger::debug(
 					"Restored weapon 0x{:08X} zoom multiplier to {:.4f}",
 					g_zoomState.weaponFormID,
 					g_zoomState.originalMultiplier);
@@ -305,8 +305,10 @@ namespace FineZoom3
 				g_zoomState.weaponFormID = a_weapon.form->GetFormID();
 			}
 
-			if (const auto snapshotNumber = ReserveAimSnapshot()) {
-				LogAimSnapshot(*snapshotNumber, a_weapon);
+			if (spdlog::should_log(spdlog::level::debug)) {
+				if (const auto snapshotNumber = ReserveAimSnapshot()) {
+					LogAimSnapshot(*snapshotNumber, a_weapon);
+				}
 			}
 
 			if (!a_weapon.instanceData || !a_weapon.instanceData->zoomData) {
@@ -508,7 +510,7 @@ namespace FineZoom3
 			g_zoomState.currentMultiplier = nextMultiplier;
 			g_zoomState.zoomData->zoomData.fovMult = nextMultiplier;
 			g_zoomState.modelFovZoomTransition = true;
-			logger::info(
+			logger::debug(
 				"Weapon 0x{:08X}: zoom multiplier={:.4f}",
 				g_zoomState.weaponFormID,
 				nextMultiplier);

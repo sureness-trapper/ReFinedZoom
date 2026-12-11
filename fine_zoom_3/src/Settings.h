@@ -1,7 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
+#include <cstdint>
+#include <format>
 #include <iomanip>
 #include <istream>
 #include <iterator>
@@ -12,6 +15,18 @@
 
 namespace FineZoom3
 {
+	struct ProfileForm
+	{
+		std::string plugin;
+		std::uint32_t localId{ 0 };
+	};
+
+	struct ProfileWeaponRule
+	{
+		ProfileForm weapon;
+		std::vector<ProfileForm> attachments;
+	};
+
 	struct Settings
 	{
 		float zoomStep{ 0.5F };
@@ -28,7 +43,17 @@ namespace FineZoom3
 		bool seeThroughScopes{ true };
 		int layer{ 0 };
 		int priority{ 0 };
+		std::vector<ProfileWeaponRule> weaponRules;
 	};
+
+	inline bool ValidProfileForm(const ProfileForm& a_form)
+	{
+		return !a_form.plugin.empty() && a_form.plugin.size() <= 255 && a_form.localId <= 0xFFFFFF &&
+			std::all_of(a_form.plugin.begin(), a_form.plugin.end(), [](unsigned char c) {
+				return c >= 32 && c != 127 && c != '"' && c != '\\' && c != '/' &&
+					c != ':' && c != '*' && c != '?' && c != '<' && c != '>' && c != '|';
+			});
+	}
 
 	inline bool ValidSettings(const Settings& a_settings)
 	{
@@ -40,7 +65,11 @@ namespace FineZoom3
 			std::isfinite(a_settings.maxZoomRatio) && a_settings.maxZoomRatio >= a_settings.minZoomRatio &&
 			std::isfinite(a_settings.offsetX) && std::isfinite(a_settings.offsetY) &&
 			std::isfinite(a_settings.offsetZ) && validAngle(a_settings.yaw) &&
-			validAngle(a_settings.pitch) && validAngle(a_settings.roll);
+			validAngle(a_settings.pitch) && validAngle(a_settings.roll) &&
+			std::all_of(a_settings.weaponRules.begin(), a_settings.weaponRules.end(), [](const auto& rule) {
+				return ValidProfileForm(rule.weapon) &&
+					std::all_of(rule.attachments.begin(), rule.attachments.end(), ValidProfileForm);
+			});
 	}
 
 	inline bool CalculateZoomBounds(float a_original, const Settings& a_settings, float& a_minimum, float& a_maximum)
@@ -79,6 +108,126 @@ namespace FineZoom3
 		return a_name;
 	}
 
+	inline bool ReadRuleString(std::istream& a_input, std::string& a_value)
+	{
+		a_input >> std::ws;
+		if (a_input.get() != '"') {
+			return false;
+		}
+		a_value.clear();
+		for (int c = a_input.get(); c != '"'; c = a_input.get()) {
+			if (c == std::char_traits<char>::eof() || c < 32 || c == '\\' || a_value.size() >= 255) {
+				return false;
+			}
+			a_value.push_back(static_cast<char>(c));
+		}
+		return true;
+	}
+
+	inline bool ReadProfileForm(std::istream& a_input, ProfileForm& a_form)
+	{
+		a_input >> std::ws;
+		if (a_input.get() != '{') {
+			return false;
+		}
+		bool pluginSeen = false;
+		bool idSeen = false;
+		for (;;) {
+			std::string key;
+			if (!ReadRuleString(a_input, key) || (a_input >> std::ws).get() != ':') {
+				return false;
+			}
+			if (key == "plugin" && !pluginSeen) {
+				pluginSeen = true;
+				if (!ReadRuleString(a_input, a_form.plugin)) {
+					return false;
+				}
+			} else if (key == "localId" && !idSeen) {
+				idSeen = true;
+				std::string id;
+				if (!ReadRuleString(a_input, id) || id.size() < 3 || id[0] != '0' ||
+					(id[1] != 'x' && id[1] != 'X')) {
+					return false;
+				}
+				const auto result = std::from_chars(id.data() + 2, id.data() + id.size(), a_form.localId, 16);
+				if (result.ec != std::errc{} || result.ptr != id.data() + id.size()) {
+					return false;
+				}
+			} else {
+				return false;
+			}
+			const int separator = (a_input >> std::ws).get();
+			if (separator == '}') {
+				return pluginSeen && idSeen && ValidProfileForm(a_form);
+			}
+			if (separator != ',') {
+				return false;
+			}
+		}
+	}
+
+	inline bool ReadWeaponRules(std::istream& a_input, std::vector<ProfileWeaponRule>& a_rules)
+	{
+		a_input >> std::ws;
+		if (a_input.get() != '[') {
+			return false;
+		}
+		while ((a_input >> std::ws).peek() != ']') {
+			if (!a_rules.empty() && a_input.get() != ',') {
+				return false;
+			}
+			if ((a_input >> std::ws).get() != '{') {
+				return false;
+			}
+			ProfileWeaponRule rule;
+			bool weaponSeen = false;
+			bool attachmentsSeen = false;
+			for (;;) {
+				std::string key;
+				if (!ReadRuleString(a_input, key) || (a_input >> std::ws).get() != ':') {
+					return false;
+				}
+				if (key == "weapon" && !weaponSeen) {
+					weaponSeen = true;
+					if (!ReadProfileForm(a_input, rule.weapon)) {
+						return false;
+					}
+				} else if (key == "attachments" && !attachmentsSeen) {
+					attachmentsSeen = true;
+					if ((a_input >> std::ws).get() != '[') {
+						return false;
+					}
+					while ((a_input >> std::ws).peek() != ']') {
+						if (!rule.attachments.empty() && a_input.get() != ',') {
+							return false;
+						}
+						ProfileForm attachment;
+						if (!ReadProfileForm(a_input, attachment)) {
+							return false;
+						}
+						rule.attachments.push_back(std::move(attachment));
+					}
+					a_input.get();
+				} else {
+					return false;
+				}
+				const int separator = (a_input >> std::ws).get();
+				if (separator == '}') {
+					break;
+				}
+				if (separator != ',') {
+					return false;
+				}
+			}
+			if (!weaponSeen || !attachmentsSeen) {
+				return false;
+			}
+			a_rules.push_back(std::move(rule));
+		}
+		a_input.get();
+		return true;
+	}
+
 	inline bool ReadSettings(std::istream& a_input, Settings& a_settings)
 	{
 		Settings loaded;
@@ -93,6 +242,7 @@ namespace FineZoom3
 		bool seenSeeThroughScopes = false;
 		bool seenLayer = false;
 		bool seenPriority = false;
+		bool seenWeaponRules = false;
 		const auto skipSpace = [&]() { a_input >> std::ws; };
 
 		skipSpace();
@@ -142,6 +292,11 @@ namespace FineZoom3
 					if (!(a_input >> loaded.priority)) {
 						return false;
 					}
+				} else if (key == "weaponRules" && !seenWeaponRules) {
+					seenWeaponRules = true;
+					if (!ReadWeaponRules(a_input, loaded.weaponRules)) {
+						return false;
+					}
 				} else {
 					return false;
 				}
@@ -185,7 +340,26 @@ namespace FineZoom3
 		a_output << "  \"absoluteZoomLimits\": " << (a_settings.absoluteZoomLimits ? "true" : "false") << ",\n";
 		a_output << "  \"seeThroughScopes\": " << (a_settings.seeThroughScopes ? "true" : "false") << ",\n";
 		a_output << "  \"layer\": " << a_settings.layer << ",\n";
-		a_output << "  \"priority\": " << a_settings.priority << "\n";
+		a_output << "  \"priority\": " << a_settings.priority << ",\n";
+		a_output << "  \"weaponRules\": [";
+		for (std::size_t i = 0; i < a_settings.weaponRules.size(); ++i) {
+			const auto& rule = a_settings.weaponRules[i];
+			const auto writeForm = [&](const ProfileForm& form) {
+				a_output << "{\"plugin\": \"" << form.plugin << "\", \"localId\": \""
+						 << std::format("0x{:06X}", form.localId) << "\"}";
+			};
+			a_output << (i ? ", " : "") << "{\"weapon\": ";
+			writeForm(rule.weapon);
+			a_output << ", \"attachments\": [";
+			for (std::size_t j = 0; j < rule.attachments.size(); ++j) {
+				if (j) {
+					a_output << ", ";
+				}
+				writeForm(rule.attachments[j]);
+			}
+			a_output << "]}";
+		}
+		a_output << "]\n";
 		a_output << "}\n";
 	}
 
@@ -219,6 +393,7 @@ namespace FineZoom3
 	const Settings& GetSettings();
 	const std::string& GetActiveProfile();
 	void LoadSettings();
+	bool ProfileCacheReady();
 	std::vector<std::string> ListProfiles();
 	bool LoadProfile(const std::string& a_name, Settings& a_settings);
 	bool SaveProfile(const std::string& a_name, const Settings& a_settings);

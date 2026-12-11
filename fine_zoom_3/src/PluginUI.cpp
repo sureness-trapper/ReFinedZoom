@@ -2,10 +2,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
+#include <format>
 #include <mutex>
+#include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -13,6 +17,7 @@
 #include "RuntimeAccess.h"
 #include "ProfileRules.h"
 #include "Settings.h"
+#include "WeaponRulesRuntime.h"
 #include "ZoomController.h"
 #include "third_party/F4SEMenuFramework.h"
 
@@ -77,7 +82,8 @@ namespace FineZoom3::PluginUI
 			kCreateProfile,
 			kDuplicateProfile,
 			kDeleteProfile,
-			kCycleProfile
+			kCycleProfile,
+			kRefreshFormCatalog
 		};
 
 		struct Command
@@ -104,11 +110,16 @@ namespace FineZoom3::PluginUI
 		bool g_hasPendingUiSettings{ false };
 		std::vector<std::string> g_uiProfiles;
 		std::vector<std::string> g_uiWinners;
+		bool g_uiWeaponAvailable{ false };
 		std::string g_uiActiveProfile;
 		std::string g_uiRunningProfile;
 		std::uint64_t g_uiProfileGeneration{ 0 };
 		std::uint64_t g_profileGeneration{ 0 };
 		std::string g_editProfile;
+		std::optional<WeaponForProfile> g_equippedProfileWeapon;
+		std::atomic<bool> g_weaponRefreshPending{ false };
+		std::atomic<bool> g_gameSessionActive{ false };
+		std::shared_ptr<const std::vector<SearchableProfileForm>> g_uiFormCatalog;
 		constexpr const char* kProfileHotkeyId = "ScrollZoomReFined.NextProfile";
 		MENU_WINDOW g_window{ nullptr };
 		MENU_WINDOW g_settingsWindow{ nullptr };
@@ -598,6 +609,7 @@ namespace FineZoom3::PluginUI
 		}
 
 		void ProcessPendingCommands();
+		void ProcessWeaponEvents();
 
 		void ScheduleGameTask()
 		{
@@ -606,12 +618,85 @@ namespace FineZoom3::PluginUI
 					task->AddTask([] {
 						g_previewTaskPending = false;
 						ProcessPendingCommands();
+						ProcessWeaponEvents();
 						UpdateHelperRotation(IsPlayerAiming());
 					});
 				}
 			} else {
 				SetStatus("F4SE task interface unavailable; settings cannot be applied while controls are blocked.");
 				logger::error("Cannot schedule UI actions: F4SE task interface unavailable");
+			}
+		}
+
+		void RequestWeaponRefresh()
+		{
+			if (g_gameSessionActive.load()) {
+				g_weaponRefreshPending = true;
+				ScheduleGameTask();
+			}
+		}
+
+		class WeaponEventSink final :
+			public RE::BSTEventSink<RE::ActorEquipManagerEvent::Event>,
+			public RE::BSTEventSink<RE::BGSInventoryListEvent::Event>,
+			public RE::BSTEventSink<RE::MenuOpenCloseEvent>
+		{
+		public:
+			RE::BSEventNotifyControl ProcessEvent(
+				const RE::ActorEquipManagerEvent::Event& a_event,
+				RE::BSTEventSource<RE::ActorEquipManagerEvent::Event>*) override
+			{
+				if (a_event.actorAffected && a_event.actorAffected->GetFormID() == 0x14) {
+					RequestWeaponRefresh();
+				}
+				return RE::BSEventNotifyControl::kContinue;
+			}
+
+			RE::BSEventNotifyControl ProcessEvent(
+				const RE::BGSInventoryListEvent::Event&,
+				RE::BSTEventSource<RE::BGSInventoryListEvent::Event>*) override
+			{
+				RequestWeaponRefresh();
+				return RE::BSEventNotifyControl::kContinue;
+			}
+
+			RE::BSEventNotifyControl ProcessEvent(
+				const RE::MenuOpenCloseEvent& a_event,
+				RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
+			{
+				if (!a_event.opening &&
+					(a_event.menuName == RE::ExamineMenu::MENU_NAME || a_event.menuName == RE::LoadingMenu::MENU_NAME)) {
+					RequestWeaponRefresh();
+				}
+				return RE::BSEventNotifyControl::kContinue;
+			}
+		};
+
+		WeaponEventSink g_weaponEventSink;
+		RE::BGSInventoryList* g_inventoryEventSource{ nullptr };
+
+		void DetachInventoryEvents()
+		{
+			auto* player = RuntimeAccess::GetPlayerCharacter();
+			if (g_inventoryEventSource && player && player->inventoryList == g_inventoryEventSource) {
+				g_inventoryEventSource->UnregisterSink(&g_weaponEventSink);
+			}
+			g_inventoryEventSource = nullptr;
+		}
+
+		void BindInventoryEvents()
+		{
+			auto* player = RuntimeAccess::GetPlayerCharacter();
+			auto* inventory = player ? player->inventoryList : nullptr;
+			if (inventory && inventory == g_inventoryEventSource) {
+				return;
+			}
+			DetachInventoryEvents();
+			if (inventory) {
+				inventory->RegisterSink(&g_weaponEventSink);
+				g_inventoryEventSource = inventory;
+			} else {
+				logger::warn("Cannot subscribe to player inventory changes: inventory is unavailable");
 			}
 		}
 
@@ -658,8 +743,8 @@ namespace FineZoom3::PluginUI
 			auto profiles = ListProfiles();
 			std::vector<ProfileCandidate> candidates;
 			std::vector<std::string> winnerNames;
-			if (ReadLayerCandidates(candidates)) {
-				const auto winners = WinningProfileLayers(candidates, {});
+			if (g_equippedProfileWeapon && ReadLayerCandidates(candidates)) {
+				const auto winners = WinningProfileLayers(candidates, *g_equippedProfileWeapon);
 				for (const auto& winner : winners) {
 					winnerNames.push_back(winner.name);
 				}
@@ -667,6 +752,7 @@ namespace FineZoom3::PluginUI
 			std::lock_guard lock{ g_uiMutex };
 			g_uiProfiles = std::move(profiles);
 			g_uiWinners = std::move(winnerNames);
+			g_uiWeaponAvailable = g_equippedProfileWeapon.has_value();
 			g_uiActiveProfile = g_editProfile.empty() ? GetActiveProfile() : g_editProfile;
 			g_uiRunningProfile = GetActiveProfile();
 			g_uiProfileGeneration = g_profileGeneration;
@@ -715,6 +801,10 @@ namespace FineZoom3::PluginUI
 
 		bool ReadLayerCandidates(std::vector<ProfileCandidate>& a_candidates)
 		{
+			if (!ProfileCacheReady()) {
+				SetStatus("Could not refresh the profile cache. Fix the profile files and reload the save; check the log.");
+				return false;
+			}
 			for (const auto& name : ListProfiles()) {
 				Settings settings;
 				if (SameProfileName(name, GetActiveProfile())) {
@@ -723,7 +813,7 @@ namespace FineZoom3::PluginUI
 					SetStatus("Could not read profile '" + ProfileDisplayName(name) + "'. Check the log.");
 					return false;
 				}
-				a_candidates.push_back({ name, { settings.layer, settings.priority, {} } });
+				a_candidates.push_back({ name, { settings.layer, settings.priority, settings.weaponRules } });
 			}
 			return true;
 		}
@@ -777,11 +867,15 @@ namespace FineZoom3::PluginUI
 
 		void CycleProfile()
 		{
+			if (!g_equippedProfileWeapon) {
+				SetStatus("No equipped weapon is available for profile matching.");
+				return;
+			}
 			std::vector<ProfileCandidate> profiles;
 			if (!ReadLayerCandidates(profiles)) {
 				return;
 			}
-			const auto winners = WinningProfileLayers(profiles, {});
+			const auto winners = WinningProfileLayers(profiles, *g_equippedProfileWeapon);
 			const auto next = NextWinningProfile(winners, GetActiveProfile());
 			if (next.empty()) {
 				return;
@@ -791,6 +885,59 @@ namespace FineZoom3::PluginUI
 				return;
 			}
 			LoadProfileByName(next);
+		}
+
+		bool SameWeaponSnapshot(const WeaponForProfile& a_left, const WeaponForProfile& a_right)
+		{
+			return SameProfileForm(a_left.weapon, a_right.weapon) &&
+				a_left.attachments.size() == a_right.attachments.size() &&
+				std::all_of(a_left.attachments.begin(), a_left.attachments.end(), [&](const auto& attachment) {
+					return std::any_of(a_right.attachments.begin(), a_right.attachments.end(), [&](const auto& other) {
+						return SameProfileForm(attachment, other);
+					});
+				});
+		}
+
+		void UpdateWeaponProfile(bool a_force = false)
+		{
+			auto weapon = ReadEquippedProfileWeapon();
+			if (!weapon) {
+				if (g_equippedProfileWeapon) {
+					g_equippedProfileWeapon.reset();
+					PublishProfiles();
+				}
+				return;
+			}
+			const bool weaponChanged = !g_equippedProfileWeapon || !SameWeaponSnapshot(*weapon, *g_equippedProfileWeapon);
+			if (!a_force && !weaponChanged) {
+				return;
+			}
+			logger::debug("Evaluating weapon profile for {} 0x{:06X}, {} attachments",
+				weapon->weapon.plugin, weapon->weapon.localId, weapon->attachments.size());
+			g_equippedProfileWeapon = std::move(weapon);
+			std::vector<ProfileCandidate> profiles;
+			if (!ReadLayerCandidates(profiles)) {
+				return;
+			}
+			const auto winners = WinningProfileLayers(profiles, *g_equippedProfileWeapon);
+			const auto update = SelectProfileUpdate(winners, GetActiveProfile(), GetSettings().layer, weaponChanged);
+			if (update.action == ProfileUpdateAction::kActivate) {
+				LoadProfileByName(update.name);
+			} else if (update.action == ProfileUpdateAction::kDefaults) {
+				if (ActivateLoadedProfile({}, Settings{})) {
+					SetStatus("No profile matches; built-in defaults are active.");
+				}
+			} else {
+				PublishProfiles();
+			}
+		}
+
+		void ProcessWeaponEvents()
+		{
+			if (g_gameSessionActive.load() && g_weaponRefreshPending.exchange(false)) {
+				BindInventoryEvents();
+				UpdateWeaponProfile();
+			}
 		}
 
 		void RunCommand(const Command& a_command)
@@ -828,6 +975,7 @@ namespace FineZoom3::PluginUI
 						Settings applied = a_command.settings;
 						applied.layer = GetSettings().layer;
 						applied.priority = GetSettings().priority;
+						applied.weaponRules = GetSettings().weaponRules;
 						ApplySettings(applied);
 					}
 				} else {
@@ -836,11 +984,13 @@ namespace FineZoom3::PluginUI
 				break;
 			case CommandType::kLoadProfile:
 				{
+					UpdateWeaponProfile(true);
 					std::vector<ProfileCandidate> profiles;
 					if (!ReadLayerCandidates(profiles)) {
 						break;
 					}
-					const auto winners = WinningProfileLayers(profiles, {});
+					const auto winners = g_equippedProfileWeapon ?
+						WinningProfileLayers(profiles, *g_equippedProfileWeapon) : std::vector<ProfileCandidate>{};
 					const auto selected = std::find_if(winners.begin(), winners.end(), [&](const auto& candidate) {
 						return SameProfileName(candidate.name, a_command.name);
 					});
@@ -856,8 +1006,19 @@ namespace FineZoom3::PluginUI
 				}
 				break;
 			case CommandType::kCycleProfile:
+				UpdateWeaponProfile(true);
 				CycleProfile();
 				break;
+			case CommandType::kRefreshFormCatalog: {
+				auto catalog = std::make_shared<const std::vector<SearchableProfileForm>>(ReadProfileFormCatalog());
+				if (catalog->empty()) {
+					SetStatus("Could not read game records. Open settings after loading a game and retry.");
+					logger::error("Cannot build weapon rule catalog: no game records available");
+				}
+				std::lock_guard lock{ g_uiMutex };
+				g_uiFormCatalog = std::move(catalog);
+				break;
+			}
 			case CommandType::kCreateProfile:
 			case CommandType::kDuplicateProfile: {
 				const bool duplicate = a_command.type == CommandType::kDuplicateProfile;
@@ -925,6 +1086,7 @@ namespace FineZoom3::PluginUI
 					}
 					PublishProfiles();
 					SetStatus("Saved profile '" + ProfileDisplayName(a_command.name) + "'.");
+					UpdateWeaponProfile(true);
 				} else {
 					SetStatus("Could not save profile '" + ProfileDisplayName(a_command.name) + "'. Check the log.");
 				}
@@ -940,7 +1102,8 @@ namespace FineZoom3::PluginUI
 					profiles.erase(std::remove_if(profiles.begin(), profiles.end(), [&](const auto& candidate) {
 						return SameProfileName(candidate.name, a_command.name);
 					}), profiles.end());
-					const auto winners = WinningProfileLayers(profiles, {});
+					const auto winners = g_equippedProfileWeapon ?
+						WinningProfileLayers(profiles, *g_equippedProfileWeapon) : std::vector<ProfileCandidate>{};
 					const bool switched = winners.empty() ?
 						ActivateLoadedProfile({}, Settings{}) : LoadProfileByName(winners.front().name);
 					if (!switched) {
@@ -1030,6 +1193,162 @@ namespace FineZoom3::PluginUI
 			ImGuiMCP::EndChild();
 		}
 
+		bool RenderWeaponRules(const UiProfile& a_active)
+		{
+			static char search[128]{};
+			static int kind = 0;
+			static int selectedRule = -1;
+			static int selectedAttachment = -1;
+			static std::uint64_t lastGeneration = std::numeric_limits<std::uint64_t>::max();
+			static bool requestedCatalog = false;
+			if (lastGeneration != a_active.generation) {
+				lastGeneration = a_active.generation;
+				selectedRule = -1;
+				selectedAttachment = -1;
+			}
+			if (!requestedCatalog) {
+				requestedCatalog = true;
+				QueueCommand({ CommandType::kRefreshFormCatalog });
+			}
+			std::shared_ptr<const std::vector<SearchableProfileForm>> catalog;
+			{
+				std::lock_guard lock{ g_uiMutex };
+				catalog = g_uiFormCatalog;
+			}
+			const auto formLabel = [&](const ProfileForm& form, bool weapon) {
+				if (catalog) {
+					const auto found = std::find_if(catalog->begin(), catalog->end(), [&](const auto& entry) {
+						return entry.weapon == weapon && SameProfileForm(entry.form, form);
+					});
+					if (found != catalog->end()) {
+						return found->label;
+					}
+				}
+				return std::format("{} | {:06X}", form.plugin, form.localId);
+			};
+			bool changed = false;
+			auto& rules = g_uiSettings.weaponRules;
+			if (selectedRule >= static_cast<int>(rules.size())) {
+				selectedRule = -1;
+				selectedAttachment = -1;
+			}
+			ImGuiMCP::Separator();
+			ImGuiMCP::Text("Weapon rules");
+			ImGuiMCP::TextWrapped("A profile without rules matches every weapon. A rule requires its weapon and all listed attachments.");
+			ImGuiMCP::BeginDisabled(a_active.name.empty());
+			if (ImGuiMCP::BeginListBox("##WeaponRules", ImGuiMCP::ImVec2{ -1.0F, 110.0F })) {
+				for (std::size_t i = 0; i < rules.size(); ++i) {
+					const auto label = formLabel(rules[i].weapon, true) + "##Rule" + std::to_string(i);
+					if (ImGuiMCP::Selectable(label.c_str(), selectedRule == static_cast<int>(i))) {
+						selectedRule = static_cast<int>(i);
+						selectedAttachment = -1;
+					}
+				}
+				ImGuiMCP::EndListBox();
+			}
+			ImGuiMCP::BeginDisabled(selectedRule < 0);
+			if (ImGuiMCP::Button("Remove weapon rule")) {
+				rules.erase(rules.begin() + selectedRule);
+				selectedRule = -1;
+				selectedAttachment = -1;
+				changed = true;
+			}
+			ImGuiMCP::EndDisabled();
+			if (selectedRule >= 0) {
+				auto& attachments = rules[selectedRule].attachments;
+				if (selectedAttachment >= static_cast<int>(attachments.size())) {
+					selectedAttachment = -1;
+				}
+				ImGuiMCP::Text("Required attachments");
+				if (ImGuiMCP::BeginListBox("##RequiredAttachments", ImGuiMCP::ImVec2{ -1.0F, 100.0F })) {
+					for (std::size_t i = 0; i < attachments.size(); ++i) {
+						const auto label = formLabel(attachments[i], false) + "##Attachment" + std::to_string(i);
+						if (ImGuiMCP::Selectable(label.c_str(), selectedAttachment == static_cast<int>(i))) {
+							selectedAttachment = static_cast<int>(i);
+						}
+					}
+					ImGuiMCP::EndListBox();
+				}
+				ImGuiMCP::BeginDisabled(selectedAttachment < 0);
+				if (ImGuiMCP::Button("Remove attachment")) {
+					attachments.erase(attachments.begin() + selectedAttachment);
+					selectedAttachment = -1;
+					changed = true;
+				}
+				ImGuiMCP::EndDisabled();
+			}
+			const char* kinds[] = { "Weapons", "Attachments" };
+			if (ImGuiMCP::BeginCombo("Search type", kinds[kind], 0)) {
+				for (int i = 0; i < 2; ++i) {
+					if (ImGuiMCP::Selectable(kinds[i], i == kind)) {
+						kind = i;
+					}
+				}
+				ImGuiMCP::EndCombo();
+			}
+			ImGuiMCP::InputText("Search##RuleSearch", search, sizeof(search), 0, nullptr, nullptr);
+			ImGuiMCP::SameLine();
+			if (ImGuiMCP::Button("Refresh records")) {
+				QueueCommand({ CommandType::kRefreshFormCatalog });
+			}
+			ImGuiMCP::TextWrapped(kind == 1 && selectedRule < 0 ?
+				"Select a weapon rule before adding attachments." :
+				"Search by name, editor ID, plugin or hexadecimal local form ID; select a result to add it.");
+			ImGuiMCP::TextWrapped("Enter at least two characters. Showing up to 100 matches.");
+			const std::string query{ search };
+			const auto containsInsensitive = [](const std::string& value, const std::string& needle) {
+				return std::search(value.begin(), value.end(), needle.begin(), needle.end(), [](unsigned char a, unsigned char b) {
+					return std::tolower(a) == std::tolower(b);
+				}) != value.end();
+			};
+			static std::shared_ptr<const std::vector<SearchableProfileForm>> searchedCatalog;
+			static std::string lastSearch;
+			static int lastKind = -1;
+			static std::vector<std::size_t> searchResults;
+			if (catalog != searchedCatalog || query != lastSearch || kind != lastKind) {
+				searchedCatalog = catalog;
+				lastSearch = query;
+				lastKind = kind;
+				searchResults.clear();
+				if (catalog && query.size() >= 2) {
+					for (std::size_t i = 0; i < catalog->size() && searchResults.size() < 100; ++i) {
+						const auto& entry = (*catalog)[i];
+						if (entry.weapon == (kind == 0) && containsInsensitive(entry.label, query)) {
+							searchResults.push_back(i);
+						}
+					}
+				}
+			}
+			ImGuiMCP::BeginDisabled(query.size() < 2 || (kind == 1 && selectedRule < 0));
+			if (ImGuiMCP::BeginListBox("##RuleSearchResults", ImGuiMCP::ImVec2{ -1.0F, 180.0F })) {
+				if (catalog) {
+					for (const auto i : searchResults) {
+						const auto& entry = (*catalog)[i];
+						if (ImGuiMCP::Selectable(entry.label.c_str(), false)) {
+							if (kind == 0) {
+								rules.push_back({ entry.form, {} });
+								selectedRule = static_cast<int>(rules.size()) - 1;
+								selectedAttachment = -1;
+								changed = true;
+							} else if (selectedRule >= 0) {
+								auto& attachments = rules[selectedRule].attachments;
+								if (std::none_of(attachments.begin(), attachments.end(), [&](const auto& attachment) {
+										return SameProfileForm(attachment, entry.form);
+									})) {
+									attachments.push_back(entry.form);
+									changed = true;
+								}
+							}
+						}
+					}
+				}
+				ImGuiMCP::EndListBox();
+			}
+			ImGuiMCP::EndDisabled();
+			ImGuiMCP::EndDisabled();
+			return changed;
+		}
+
 		bool RenderProfiles(const UiProfile& a_active)
 		{
 			static char nameBuffer[65]{};
@@ -1038,10 +1357,12 @@ namespace FineZoom3::PluginUI
 
 			std::vector<std::string> profiles;
 			std::vector<std::string> winners;
+			bool weaponAvailable;
 			{
 				std::lock_guard lock{ g_uiMutex };
 				profiles = g_uiProfiles;
 				winners = g_uiWinners;
+				weaponAvailable = g_uiWeaponAvailable;
 			}
 
 			const auto nextName = NextProfileName(profiles);
@@ -1050,6 +1371,9 @@ namespace FineZoom3::PluginUI
 				suggestedName = nextName;
 			}
 
+			if (!weaponAvailable) {
+				ImGuiMCP::TextWrapped("No equipped weapon available for rule matching. Check the log if a weapon is equipped.");
+			}
 			const char* filterNames[] = { "All profiles", "Layer winners", "Other profiles" };
 			if (ImGuiMCP::BeginCombo("Filter##ProfileFilter", filterNames[filter], 0)) {
 				for (int i = 0; i < 3; ++i) {
@@ -1116,6 +1440,7 @@ namespace FineZoom3::PluginUI
 			changed |= ImGuiMCP::InputInt("Priority", &g_uiSettings.priority);
 			ImGuiMCP::EndDisabled();
 			ImGuiMCP::TextWrapped("Highest priority wins each layer. Save changes to update cycling.");
+			changed |= RenderWeaponRules(a_active);
 			ImGuiMCP::Separator();
 			return changed;
 		}
@@ -1150,8 +1475,8 @@ namespace FineZoom3::PluginUI
 				changed |= ImGuiMCP::InputFloat("Camera offset Z", &g_uiSettings.offsetZ, 0.1F, 1.0F, "%.3f");
 				ImGuiMCP::TextWrapped("Offsets are added to the weapon's original camera offset while aiming.");
 				ImGuiMCP::Separator();
-				changed |= ImGuiMCP::InputFloat("Yaw", &g_uiSettings.yaw, 1.0F, 10.0F, "%.1f");
-				changed |= ImGuiMCP::InputFloat("Pitch", &g_uiSettings.pitch, 1.0F, 10.0F, "%.1f");
+				changed |= ImGuiMCP::InputFloat("Yaw", &g_uiSettings.yaw, 0.1F, 10.0F, "%.1f");
+				changed |= ImGuiMCP::InputFloat("Pitch", &g_uiSettings.pitch, 0.1F, 10.0F, "%.1f");
 				changed |= ImGuiMCP::InputFloat("Roll", &g_uiSettings.roll, 1.0F, 10.0F, "%.1f");
 				if (!ValidSettings(g_uiSettings)) {
 					ImGuiMCP::TextWrapped("Step and zoom limits must be positive, maximum must be at least minimum, and angles must be between -180 and 180.");
@@ -1324,7 +1649,7 @@ namespace FineZoom3::PluginUI
 		if (F4SEMenuFramework::Hotkeys::Register(kSettingsHotkeyId, DIK::F6, OnHotkey) < 0) {
 			logger::error("Failed to register Scroll Zoom ReFined settings hotkey");
 		}
-		if (F4SEMenuFramework::Hotkeys::Register(kProfileHotkeyId, DIK::F7, OnProfileHotkey) < 0) {
+		if (F4SEMenuFramework::Hotkeys::Register(kProfileHotkeyId, DIK::Mouse4, OnProfileHotkey) < 0) {
 			logger::error("Failed to register Scroll Zoom ReFined profile hotkey");
 		}
 		PublishProfiles();
@@ -1332,9 +1657,40 @@ namespace FineZoom3::PluginUI
 		spdlog::default_logger()->flush();
 	}
 
+	void RegisterWeaponEvents()
+	{
+		if (auto* manager = RE::ActorEquipManager::GetSingleton()) {
+			manager->RegisterSink(&g_weaponEventSink);
+		} else {
+			logger::error("Cannot subscribe to equipment changes: equip manager is unavailable");
+		}
+		if (auto* ui = RE::UI::GetSingleton()) {
+			ui->RegisterSink<RE::MenuOpenCloseEvent>(&g_weaponEventSink);
+		} else {
+			logger::error("Cannot subscribe to workbench and loading menu events: UI is unavailable");
+		}
+	}
+
+	void GameLoaded(bool a_reloadProfiles)
+	{
+		if (a_reloadProfiles) {
+			LoadSettings();
+			++g_profileGeneration;
+			g_editProfile = GetActiveProfile();
+			PublishProfiles(true);
+			if (!ProfileCacheReady()) {
+				SetStatus("Could not refresh the profile cache. Fix the profile files and reload the save; check the log.");
+			}
+		}
+		g_gameSessionActive = true;
+		BindInventoryEvents();
+		RequestWeaponRefresh();
+	}
+
 	void ProcessPending()
 	{
 		ProcessPendingCommands();
+		ProcessWeaponEvents();
 	}
 
 	void UpdateRotation(bool a_aiming)
@@ -1344,6 +1700,10 @@ namespace FineZoom3::PluginUI
 
 	void Reset()
 	{
+		g_gameSessionActive = false;
+		g_weaponRefreshPending = false;
+		DetachInventoryEvents();
+		g_equippedProfileWeapon.reset();
 		{
 			std::lock_guard lock{ g_uiMutex };
 			g_commands.clear();

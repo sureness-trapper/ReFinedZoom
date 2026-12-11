@@ -21,13 +21,20 @@ namespace
 				return;
 			}
 			std::error_code error;
-			std::filesystem::remove(path / "profiles" / "Profile 1.json.tmp", error);
-			std::filesystem::remove(path / "profiles" / "Profile 1.json", error);
-			std::filesystem::remove(path / "profiles" / "Profile 2.json", error);
-			std::filesystem::remove(path / "profiles" / "Default.json", error);
-			std::filesystem::remove(path / "profiles" / "Master settings.json", error);
-			std::filesystem::remove(path / "profiles" / "Broken.json", error);
-			std::filesystem::remove(path / "profiles", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Profile 1.json.tmp", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Profile 1.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Profile 2.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Default.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Master settings.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Broken.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Rules.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Cache.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "cache.json.tmp", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "External.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined" / "Debug.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined", error);
+			std::filesystem::remove(path / "scroll_zoom_refined.json", error);
+			std::filesystem::remove(path / "scroll_zoom_refined.json.tmp", error);
 			std::filesystem::remove(path / "master_settings.json", error);
 			std::filesystem::remove(path / "active_profile.txt", error);
 			std::filesystem::remove(path, error);
@@ -80,6 +87,36 @@ int main()
 		NextWinningProfile(signedWinners, "Unknown") != "High" ||
 		!NextWinningProfile({}, "Unknown").empty()) {
 		return 41;
+	}
+	if (MatchingProfileForLayer(signedWinners, 0) != "Middle" ||
+		MatchingProfileForLayer(signedWinners, -1) != "High" ||
+		!MatchingProfileForLayer({}, 0).empty()) {
+		return 47;
+	}
+	if (SelectProfileUpdate(noMatches, "Previously active", 0, true).action != ProfileUpdateAction::kDefaults ||
+		SelectProfileUpdate(noMatches, "", 0, true).action != ProfileUpdateAction::kDefaults ||
+		SelectProfileUpdate(noMatches, "", 0, false).action != ProfileUpdateAction::kNone ||
+		SelectProfileUpdate(signedWinners, "middle", 0, true).action != ProfileUpdateAction::kNone) {
+		return 54;
+	}
+	const auto selectedUpdate = SelectProfileUpdate(signedWinners, "Previous", 0, true);
+	if (selectedUpdate.action != ProfileUpdateAction::kActivate || selectedUpdate.name != "Middle") {
+		return 55;
+	}
+	const std::vector<ProfileCandidate> switchingCandidates{
+		{ "General", { 0, 0, {} } },
+		{ "Scoped", { 0, 1, { matching } } },
+		{ "Alternate", { 2, 0, { matching } } }
+	};
+	const auto scopedWinners = WinningProfileLayers(switchingCandidates, weapon);
+	auto unscopedWeapon = weapon;
+	unscopedWeapon.attachments.clear();
+	const auto unscopedWinners = WinningProfileLayers(switchingCandidates, unscopedWeapon);
+	if (MatchingProfileForLayer(scopedWinners, 0) != "Scoped" ||
+		MatchingProfileForLayer(scopedWinners, 2) != "Alternate" ||
+		MatchingProfileForLayer(unscopedWinners, 2) != "General" ||
+		NextWinningProfile(scopedWinners, "Scoped") != "Alternate") {
+		return 53;
 	}
 	FineZoom3::Settings settings;
 	float minimum = 0.0F;
@@ -164,10 +201,67 @@ int main()
 	std::istringstream legacy(legacyJson);
 	if (!FineZoom3::ReadSettings(legacy, loaded) || loaded.maxZoomRatio != 4.0F ||
 		!loaded.staticOptics || loaded.absoluteZoomLimits ||
-		!loaded.seeThroughScopes || loaded.layer != 0 || loaded.priority != 0) {
+		!loaded.seeThroughScopes || loaded.layer != 0 || loaded.priority != 0 || !loaded.weaponRules.empty()) {
 		return 31;
 	}
 	const std::string fields = legacyJson.substr(1);
+	Settings withRules;
+	withRules.weaponRules = { matching, { { "Another.esl", 0xABC }, {} } };
+	std::stringstream savedRules;
+	WriteSettings(savedRules, withRules);
+	Settings restoredRules;
+	if (savedRules.str().find("\"localId\": \"0x000123\"") == std::string::npos ||
+		savedRules.str().find("\"localId\": \"0x000456\"") == std::string::npos ||
+		savedRules.str().find("\"localId\": \"0x000ABC\"") == std::string::npos ||
+		!ReadSettings(savedRules, restoredRules) || restoredRules.weaponRules.size() != 2 ||
+		!SameProfileForm(restoredRules.weaponRules[0].weapon, matching.weapon) ||
+		restoredRules.weaponRules[0].attachments.size() != 2 ||
+		!SameProfileForm(restoredRules.weaponRules[0].attachments[1], matching.attachments[1]) ||
+		!restoredRules.weaponRules[1].attachments.empty()) {
+		return 48;
+	}
+	std::istringstream reorderedRules(
+		"{\"weaponRules\":[{\"attachments\":[{\"localId\":\"0x456\",\"plugin\":\"Optics.esm\"}],"
+		"\"weapon\":{\"localId\":\"0x123\",\"plugin\":\"Weapons.esp\"}}]," + fields);
+	if (!ReadSettings(reorderedRules, restoredRules) || restoredRules.weaponRules.size() != 1 ||
+		!MatchesProfileRules({ 0, 0, restoredRules.weaponRules }, weapon)) {
+		return 49;
+	}
+	std::istringstream mixedCaseHex(
+		"{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\",\"localId\":\"0X0000aBcD\"},"
+		"\"attachments\":[]}]," + fields);
+	if (!ReadSettings(mixedCaseHex, restoredRules) || restoredRules.weaponRules[0].weapon.localId != 0xABCD) {
+		return 57;
+	}
+	const std::vector<std::string> invalidHexIds{
+		"0x", "123", "0x12G4", "0x1000000", "0x100000000", "0x-1"
+	};
+	for (const auto& id : invalidHexIds) {
+		std::istringstream invalidHex("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
+			"\"localId\":\"" + id + "\"},\"attachments\":[]}]," + fields);
+		if (ReadSettings(invalidHex, restoredRules)) {
+			return 58;
+		}
+	}
+	std::istringstream decimalWeapon("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
+		"\"localId\":291},\"attachments\":[]}]," + fields);
+	std::istringstream decimalAttachment("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
+		"\"localId\":\"0x123\"},\"attachments\":[{\"plugin\":\"Optics.esm\",\"localId\":1110}]}]," + fields);
+	if (ReadSettings(decimalWeapon, restoredRules) || ReadSettings(decimalAttachment, restoredRules)) {
+		return 59;
+	}
+	std::istringstream invalidRule("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"bad/name.esp\","
+		"\"localId\":\"0x1\"},\"attachments\":[]}]," + fields);
+	std::istringstream invalidId("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
+		"\"localId\":\"0x1000000\"},\"attachments\":[]}]," + fields);
+	std::istringstream missingRuleField("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
+		"\"localId\":\"0x1\"}}]," + fields);
+	std::istringstream trailingRuleComma("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
+		"\"localId\":\"0x1\"},\"attachments\":[]},]," + fields);
+	if (ReadSettings(invalidRule, restoredRules) || ReadSettings(invalidId, restoredRules) ||
+		ReadSettings(missingRuleField, restoredRules) || ReadSettings(trailingRuleComma, restoredRules)) {
+		return 50;
+	}
 	std::istringstream enabled("{\"staticOptics\":true," + fields);
 	if (!FineZoom3::ReadSettings(enabled, loaded) || !loaded.staticOptics || loaded.absoluteZoomLimits) {
 		return 32;
@@ -366,6 +460,133 @@ int main()
 	FineZoom3::LoadSettings();
 	if (!FineZoom3::GetActiveProfile().empty() || FineZoom3::GetSettings().pitch != defaults.pitch) {
 		return 43;
+	}
+	withRules.yaw = 23.0F;
+	if (!FineZoom3::CreateProfile("Rules", withRules) || !FineZoom3::LoadProfile("Rules", restoredRules) ||
+		restoredRules.weaponRules.size() != 2 ||
+		!SameProfileForm(restoredRules.weaponRules[0].weapon, matching.weapon)) {
+		return 51;
+	}
+	if (!ActivateProfile("Rules", restoredRules) || GetSettings().yaw != 23.0F ||
+		SelectProfileUpdate(noMatches, GetActiveProfile(), GetSettings().layer, true).action != ProfileUpdateAction::kDefaults ||
+		!ActivateProfile("", Settings{}) || !GetActiveProfile().empty() ||
+		GetSettings().yaw != defaults.yaw || !GetSettings().weaponRules.empty() ||
+		!LoadProfile("Rules", restoredRules) || restoredRules.yaw != 23.0F) {
+		return 56;
+	}
+	FineZoom3::LoadSettings();
+	if (!FineZoom3::GetActiveProfile().empty() || !FineZoom3::DeleteProfile("Rules")) {
+		return 52;
+	}
+	Settings cached = defaults;
+	cached.pitch = 11.0F;
+	if (!CreateProfile("Cache", cached) || !LoadProfile("Cache", loaded) || loaded.pitch != 11.0F) {
+		return 57;
+	}
+	cached.pitch = 22.0F;
+	if (!SaveProfile("Cache", cached) || !LoadProfile("Cache", loaded) || loaded.pitch != 22.0F ||
+		CreateProfile("cache", defaults)) {
+		return 58;
+	}
+	auto invalidSettings = cached;
+	invalidSettings.pitch = 181.0F;
+	if (SaveProfile("Cache", invalidSettings) || !LoadProfile("Cache", loaded) || loaded.pitch != 22.0F) {
+		return 65;
+	}
+	const auto cachePath = directory.path / "scroll_zoom_refined" / "Cache.json";
+	const auto externalPath = directory.path / "scroll_zoom_refined" / "External.json";
+	cached.pitch = 33.0F;
+	{
+		std::ofstream externalEdit(cachePath);
+		WriteSettings(externalEdit, cached);
+		std::ofstream externalProfile(externalPath);
+		WriteSettings(externalProfile, defaults);
+	}
+	if (!LoadProfile("Cache", loaded) || loaded.pitch != 22.0F ||
+		ListProfiles().size() != 1 || LoadProfile("External", loaded)) {
+		return 59;
+	}
+	LoadSettings();
+	if (!ProfileCacheReady() || !LoadProfile("Cache", loaded) || loaded.pitch != 33.0F ||
+		ListProfiles().size() != 2 || !LoadProfile("External", loaded)) {
+		return 60;
+	}
+	SetSettings(cached);
+	{
+		std::ofstream invalid(cachePath);
+		invalid << "invalid json";
+	}
+	LoadSettings();
+	if (ProfileCacheReady() || GetSettings().pitch != 33.0F ||
+		LoadProfile("External", loaded) || ListProfiles().size() != 2) {
+		return 61;
+	}
+	{
+		std::ofstream repaired(cachePath);
+		WriteSettings(repaired, cached);
+	}
+	LoadSettings();
+	if (!ProfileCacheReady() || !LoadProfile("Cache", loaded) || loaded.pitch != 33.0F) {
+		return 62;
+	}
+	std::filesystem::remove(cachePath, error);
+	if (error || DeleteProfile("Cache") || !LoadProfile("Cache", loaded) || loaded.pitch != 33.0F) {
+		return 63;
+	}
+	{
+		std::ofstream restored(cachePath);
+		WriteSettings(restored, cached);
+	}
+	if (!DeleteProfile("Cache") || !DeleteProfile("External") || !ListProfiles().empty()) {
+		return 64;
+	}
+	const auto globalPath = directory.path / "scroll_zoom_refined.json";
+	{
+		std::ofstream global(globalPath);
+		global << "{\"activeProfile\":\"\", \"debugLogging\":true}\n";
+	}
+	LoadSettings();
+	if (!ProfileCacheReady() || spdlog::get_level() != spdlog::level::debug ||
+		!CreateProfile("Debug", defaults) || !ActivateProfile("Debug", defaults)) {
+		return 66;
+	}
+	{
+		std::ifstream global(globalPath);
+		std::stringstream contents;
+		contents << global.rdbuf();
+		if (contents.str().find("\"debugLogging\": true") == std::string::npos ||
+			contents.str().find("\"activeProfile\": \"Debug\"") == std::string::npos) {
+			return 67;
+		}
+	}
+	LoadSettings();
+	if (GetActiveProfile() != "Debug" || spdlog::get_level() != spdlog::level::debug ||
+		!ActivateProfile("", defaults) || !DeleteProfile("Debug")) {
+		return 71;
+	}
+	{
+		std::ofstream global(globalPath);
+		global << "{\"activeProfile\":\"\", \"debugLogging\":\"yes\"}\n";
+	}
+	LoadSettings();
+	if (ProfileCacheReady() || ActivateProfile("", defaults)) {
+		return 68;
+	}
+	{
+		std::ifstream global(globalPath);
+		std::stringstream contents;
+		contents << global.rdbuf();
+		if (contents.str().find("\"yes\"") == std::string::npos) {
+			return 69;
+		}
+	}
+	{
+		std::ofstream global(globalPath);
+		global << "{\"activeProfile\":\"\", \"debugLogging\":false}\n";
+	}
+	LoadSettings();
+	if (!ProfileCacheReady() || spdlog::get_level() != spdlog::level::info) {
+		return 70;
 	}
 	oldMaster.close();
 	std::ifstream preservedMaster(directory.path / "master_settings.json");

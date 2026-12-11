@@ -2,6 +2,8 @@
 #include "PluginUI.h"
 #include "Settings.h"
 
+#include <atomic>
+
 namespace
 {
 	constexpr std::uint32_t kLegacyRuntime = 0x010A0A30;
@@ -43,6 +45,22 @@ extern "C"
 namespace
 {
 	bool g_gameDataReadyTaskQueued{ false };
+	std::atomic<std::uint64_t> g_loadGeneration{ 0 };
+
+	void ScheduleGameLoaded(bool a_reloadProfiles)
+	{
+		const auto* task = F4SE::GetTaskInterface();
+		if (!task) {
+			logger::error("Cannot initialize weapon rules after loading: F4SE task interface is unavailable");
+			return;
+		}
+		const auto generation = g_loadGeneration.load();
+		task->AddTask([generation, a_reloadProfiles] {
+			if (generation == g_loadGeneration.load()) {
+				FineZoom3::PluginUI::GameLoaded(a_reloadProfiles);
+			}
+		});
+	}
 
 	void F4SEAPI OnF4SEMessage(F4SE::MessagingInterface::Message* a_message)
 	{
@@ -64,6 +82,7 @@ namespace
 				task->AddTask([] {
 					logger::info("Initializing Scroll Zoom ReFined on the game thread");
 					FineZoom3::InstallInputHandler();
+					FineZoom3::PluginUI::RegisterWeaponEvents();
 					spdlog::default_logger()->flush();
 				});
 			}
@@ -72,12 +91,18 @@ namespace
 			FineZoom3::PluginUI::Register();
 			break;
 		case F4SE::MessagingInterface::kNewGame:
+			++g_loadGeneration;
+			FineZoom3::ResetZoomState();
+			FineZoom3::PluginUI::Reset();
+			ScheduleGameLoaded(true);
+			break;
+		case F4SE::MessagingInterface::kPreLoadGame:
+			++g_loadGeneration;
 			FineZoom3::ResetZoomState();
 			FineZoom3::PluginUI::Reset();
 			break;
-		case F4SE::MessagingInterface::kPreLoadGame:
-			FineZoom3::ResetZoomState();
-			FineZoom3::PluginUI::Reset();
+		case F4SE::MessagingInterface::kPostLoadGame:
+			ScheduleGameLoaded(a_message->data != nullptr);
 			break;
 		default:
 			break;

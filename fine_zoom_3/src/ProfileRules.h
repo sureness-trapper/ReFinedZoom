@@ -9,22 +9,10 @@
 
 namespace FineZoom3
 {
-	struct ProfileForm
-	{
-		std::string plugin;
-		std::uint32_t localId{ 0 };
-	};
-
 	inline bool SameProfileForm(const ProfileForm& a_left, const ProfileForm& a_right)
 	{
 		return a_left.localId == a_right.localId && SameProfileName(a_left.plugin, a_right.plugin);
 	}
-
-	struct ProfileWeaponRule
-	{
-		ProfileForm weapon;
-		std::vector<ProfileForm> attachments;
-	};
 
 	struct ProfileRules
 	{
@@ -100,5 +88,39 @@ namespace FineZoom3
 		});
 		return (found == a_winners.end() || found + 1 == a_winners.end()) ?
 			a_winners.front().name : (found + 1)->name;
+	}
+
+	inline std::string MatchingProfileForLayer(const std::vector<ProfileCandidate>& a_winners, std::int32_t a_layer)
+	{
+		const auto found = std::find_if(a_winners.begin(), a_winners.end(), [&](const auto& candidate) {
+			return candidate.rules.layer == a_layer;
+		});
+		if (found != a_winners.end()) {
+			return found->name;
+		}
+		return a_winners.empty() ? std::string{} : a_winners.front().name;
+	}
+
+	enum class ProfileUpdateAction
+	{
+		kNone,
+		kActivate,
+		kDefaults
+	};
+
+	struct ProfileUpdate
+	{
+		ProfileUpdateAction action;
+		std::string name;
+	};
+
+	inline ProfileUpdate SelectProfileUpdate(const std::vector<ProfileCandidate>& a_winners,
+		const std::string& a_active, std::int32_t a_layer, bool a_weaponChanged)
+	{
+		const auto name = MatchingProfileForLayer(a_winners, a_layer);
+		if (name.empty()) {
+			return { !a_active.empty() || a_weaponChanged ? ProfileUpdateAction::kDefaults : ProfileUpdateAction::kNone, {} };
+		}
+		return { SameProfileName(name, a_active) ? ProfileUpdateAction::kNone : ProfileUpdateAction::kActivate, name };
 	}
 }
