@@ -18,16 +18,20 @@ and may immediately clamp the current zoom. The mode is saved per profile;
 existing profiles retain their saved limits and default to relative limits. For compatibility, the JSON
 fields remain named `minZoomRatio` and `maxZoomRatio` in both modes.
 Offsets default to zero and are restored on aim end when still owned by the
-plugin. Zoom is available for weapons with valid positive multipliers, including
-those below 3. The game's own camera behavior may limit some zoom levels.
+plugin. On aim-in and aim-out, offsets and model rotation transition between
+zero and their configured values over the weapon's sighted transition time.
+While aiming, switching profiles transitions from the current values to the new
+profile's values over the same time. If that time is unavailable, invalid or
+zero, the values apply immediately. Zoom is available for weapons with valid
+positive multipliers, including those below 3. The game's own camera behavior
+may limit some zoom levels.
 
 Yaw, pitch and roll default to zero and are specified in degrees (-180 to 180).
 For nonzero rotation, the plugin inserts or reuses a helper above `Chest`,
-updates its rotation while aiming with the settings window open, and applies
-it once on closing the window and on subsequent aim entries. Rotation is
-restored when aiming ends, if the transform has not been changed by another
-system. The helper remains in the scene as an identity pass-through after
-restoration. Preview and node insertion require in-game validation.
+updates its rotation during transitions and when settings change, and restores
+it after aim-out if the transform has not been changed by another system. The
+helper remains in the scene as an identity pass-through after restoration.
+Preview and node insertion require in-game validation.
 
 Valid changes apply immediately for the active profile, but are not
 saved automatically. Use **Save** before switching profiles or exiting.

@@ -45,6 +45,47 @@ namespace
 int main()
 {
 	using namespace FineZoom3;
+	if (AimTransitionFraction(0.0F, 2.0F) != 0.0F ||
+		AimTransitionFraction(1.0F, 2.0F) != 0.5F ||
+		AimTransitionFraction(2.0F, 2.0F) != 1.0F ||
+		AimTransitionFraction(3.0F, 2.0F) != 1.0F ||
+		AimTransitionFraction(-1.0F, 2.0F) != 0.0F ||
+		AimTransitionFraction(0.0F, 0.0F) != 1.0F ||
+		AimTransitionFraction(0.0F, -1.0F) != 1.0F ||
+		AimTransitionFraction(0.0F, std::numeric_limits<float>::quiet_NaN()) != 1.0F) {
+		return 80;
+	}
+	AimPoseTransition poseTransition;
+	const AimPose firstPose{ 2.0F, 4.0F, 6.0F, 8.0F, 10.0F, 12.0F };
+	const AimPose secondPose{ -2.0F, 8.0F, 0.0F, -8.0F, 0.0F, 20.0F };
+	poseTransition.SetTarget(firstPose, 0.0, 2.0F);
+	if (poseTransition.Current(0.0) != AimPose{} ||
+		poseTransition.Current(1.0) != AimPose{ 1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F }) {
+		return 81;
+	}
+	poseTransition.SetTarget(secondPose, 1.0, 2.0F);
+	if (poseTransition.Current(1.0) != AimPose{ 1.0F, 2.0F, 3.0F, 4.0F, 5.0F, 6.0F } ||
+		poseTransition.Current(2.0) != AimPose{ -0.5F, 5.0F, 1.5F, -2.0F, 2.5F, 13.0F }) {
+		return 82;
+	}
+	poseTransition.SetTarget({}, 2.0, 2.0F);
+	const AimPose halfwayOut{ -0.25F, 2.5F, 0.75F, -1.0F, 1.25F, 6.5F };
+	if (poseTransition.Current(3.0) != halfwayOut || poseTransition.Finished(3.0)) {
+		return 83;
+	}
+	poseTransition.SetTarget(firstPose, 3.0, 2.0F);
+	if (poseTransition.Current(3.0) != halfwayOut ||
+		poseTransition.Current(5.0) != firstPose || !poseTransition.Finished(5.0)) {
+		return 84;
+	}
+	poseTransition.SetTarget({}, 5.0, 2.0F);
+	if (poseTransition.Current(7.0) != AimPose{} || !poseTransition.Finished(7.0)) {
+		return 85;
+	}
+	poseTransition.SetTarget(firstPose, 7.0, 0.0F);
+	if (poseTransition.Current(7.0) != firstPose || !poseTransition.Finished(7.0)) {
+		return 86;
+	}
 	const WeaponForProfile weapon{
 		{ "Weapons.esp", 0x123 },
 		{ { "Optics.esm", 0x456 }, { "Weapons.esp", 0x789 } }

@@ -140,6 +140,8 @@ namespace FineZoom3::PluginUI
 		bool g_rotationAttempted{ false };
 		bool g_rotationNeedsApply{ false };
 		bool g_rotationWasPreviewing{ false };
+		bool g_rotationOwnershipLost{ false };
+		RotationAngles g_rotationAngles{};
 
 		RE::NiMatrix3 Multiply(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs)
 		{
@@ -433,14 +435,26 @@ namespace FineZoom3::PluginUI
 			g_rotationActive = false;
 		}
 
-		void UpdateHelperRotation(bool a_aiming)
+		void UpdateHelperRotation(bool a_active, const AimPose& a_pose)
 		{
-			if (!a_aiming) {
+			if (!a_active) {
 				RestoreRotation();
 				g_rotationRoot.reset();
 				g_rotationAttempted = false;
 				g_rotationNeedsApply = true;
 				g_rotationWasPreviewing = false;
+				g_rotationOwnershipLost = false;
+				return;
+			}
+
+			if (!IsAimPoseExiting()) {
+				g_rotationOwnershipLost = false;
+			} else if (g_rotationOwnershipLost) {
+				return;
+			} else if (g_rotationActive && g_rotationNode &&
+				!SameRotation(g_rotationNode->local.rotate, g_rotationLastWritten)) {
+				RestoreRotation();
+				g_rotationOwnershipLost = true;
 				return;
 			}
 
@@ -458,8 +472,7 @@ namespace FineZoom3::PluginUI
 				g_rotationNeedsApply = true;
 			}
 			g_rotationWasPreviewing = previewing;
-			const auto& settings = GetSettings();
-			if (settings.pitch == 0.0F && settings.yaw == 0.0F && settings.roll == 0.0F) {
+			if (a_pose.pitch == 0.0F && a_pose.yaw == 0.0F && a_pose.roll == 0.0F) {
 				RestoreRotation();
 				g_rotationAttempted = false;
 				g_rotationNeedsApply = false;
@@ -496,18 +509,20 @@ namespace FineZoom3::PluginUI
 			if (!g_rotationNode) {
 				return;
 			}
-			if (!g_rotationNeedsApply) {
+			const RotationAngles angles{ a_pose.yaw, a_pose.roll, a_pose.pitch };
+			if (!g_rotationNeedsApply && g_rotationAngles.x == angles.x &&
+				g_rotationAngles.y == angles.y && g_rotationAngles.z == angles.z) {
 				return;
 			}
 			if (!g_rotationActive || !SameRotation(g_rotationNode->local.rotate, g_rotationLastWritten)) {
 				g_rotationBaseline = g_rotationNode->local.rotate;
 			}
 			// The settings' yaw/roll/pitch drive the node's X/Y/Z axes respectively.
-			const RotationAngles angles{ settings.yaw, settings.roll, settings.pitch };
 			g_rotationLastWritten = AddRotation(g_rotationBaseline, angles);
 			g_rotationNode->local.rotate = g_rotationLastWritten;
 			g_rotationActive = true;
 			g_rotationNeedsApply = false;
+			g_rotationAngles = angles;
 		}
 
 		void ApplyToChestHelper(const RotationAngles& a_angles)
@@ -619,7 +634,7 @@ namespace FineZoom3::PluginUI
 						g_previewTaskPending = false;
 						ProcessPendingCommands();
 						ProcessWeaponEvents();
-						UpdateHelperRotation(IsPlayerAiming());
+						UpdateHelperRotation(IsAimPoseActive(), CurrentAimPose());
 					});
 				}
 			} else {
@@ -1682,9 +1697,9 @@ namespace FineZoom3::PluginUI
 		ProcessWeaponEvents();
 	}
 
-	void UpdateRotation(bool a_aiming)
+	void UpdateRotation(bool a_active, const AimPose& a_pose)
 	{
-		UpdateHelperRotation(a_aiming);
+		UpdateHelperRotation(a_active, a_pose);
 	}
 
 	void Reset()
@@ -1698,7 +1713,7 @@ namespace FineZoom3::PluginUI
 			g_commands.clear();
 		}
 		RestoreTest();
-		UpdateHelperRotation(false);
+		UpdateHelperRotation(false, {});
 		g_nodes.clear();
 		g_selectedNode = -1;
 		PublishNodes();
