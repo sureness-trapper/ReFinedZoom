@@ -78,7 +78,7 @@ namespace FineZoom3
 			ReportWeaponReadError("equipped weapon identity or inventory is unavailable");
 			return std::nullopt;
 		}
-		WeaponForProfile result{ std::move(*weapon), {} };
+		WeaponForProfile result{ std::move(*weapon), {}, RE::PowerArmor::ActorInPowerArmor(*player) };
 		std::size_t equippedCount = 0;
 		std::vector<std::uint32_t> attachmentIds;
 		{

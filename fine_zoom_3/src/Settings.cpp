@@ -285,7 +285,7 @@ namespace FineZoom3
 				logger::error("Cannot select a profile because '{}' is unreadable; using unsaved defaults", name);
 				return;
 			}
-			candidates.push_back({ name, { loaded.layer, loaded.priority, loaded.weaponRules } });
+			candidates.push_back({ name, { loaded.layer, loaded.priority, loaded.weaponRules, loaded.powerArmorOnly } });
 		}
 		const auto winners = WinningProfileLayers(candidates, {});
 		if (!winners.empty() && LoadProfile(winners.front().name, loaded)) {

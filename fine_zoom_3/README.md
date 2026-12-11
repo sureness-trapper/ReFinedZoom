@@ -49,6 +49,10 @@ to apply the changes. Profile JSON requires local IDs as hexadecimal strings,
 for example `"0x001234"`; decimal IDs are not accepted. Records can be
 refreshed after loading a game.
 
+Enable **Power armor only** to consider a profile only while wearing power
+armor. It defaults to off, so existing profiles match both in and out of power
+armor. Save the profile to apply changes to this rule.
+
 Profiles are cached in memory and refreshed when a save is loaded or a new
 game starts. External edits are picked up then; unsaved UI edits are discarded.
 Create, save, and delete update the cache after the file operation succeeds. If
@@ -65,8 +69,8 @@ be filtered to active or inactive profiles; choosing an active profile activates
 choosing another opens it for editing without activating it. **Create new profile** and **Duplicate
 current profile** create a profile without overwriting existing profiles and
 open it for editing. If no profile is active, the new profile is activated.
-Matching is triggered by equipment and inventory events and when the weapon
-workbench closes, rather than by a periodic weapon check.
+Matching is triggered by equipment, inventory and player furniture events and
+when the weapon workbench closes, rather than by a periodic weapon check.
 The active profile and global debug logging flag are stored in
 `Data\F4SE\Plugins\scroll_zoom_refined.json`. Set `"debugLogging": true` for
 diagnostic logging (default: `false`), then load a save or start a new game to

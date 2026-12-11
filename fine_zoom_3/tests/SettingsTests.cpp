@@ -78,6 +78,29 @@ int main()
 	if (tiedWeaponWinners.size() != 1 || tiedWeaponWinners.front().name != "Zulu matched") {
 		return 72;
 	}
+	const std::vector<ProfileCandidate> armorCandidates{
+		{ "General", { 0, 0, {} } },
+		{ "Armor", { 0, 5, { matching }, true } },
+		{ "Armor wildcard", { 1, 0, {}, true } }
+	};
+	auto armoredWeapon = weapon;
+	armoredWeapon.inPowerArmor = true;
+	const auto unarmoredWinners = WinningProfileLayers(armorCandidates, weapon);
+	const auto armoredWinners = WinningProfileLayers(armorCandidates, armoredWeapon);
+	if (SameWeaponSnapshot(weapon, armoredWeapon) || !SameWeaponSnapshot(weapon, weapon) ||
+		unarmoredWinners.size() != 1 || unarmoredWinners[0].name != "General" ||
+		armoredWinners.size() != 2 || armoredWinners[0].name != "Armor" ||
+		armoredWinners[1].name != "Armor wildcard" ||
+		SelectProfileUpdate(unarmoredWinners, "Armor", 0, true).name != "General" ||
+		!WinningProfileLayers({ armorCandidates[1] }, weapon).empty()) {
+		return 78;
+	}
+	auto armoredMissingAttachment = armoredWeapon;
+	armoredMissingAttachment.attachments.clear();
+	if (MatchesProfileRules(armorCandidates[1].rules, armoredMissingAttachment) ||
+		!MatchesProfileRules(armorCandidates[0].rules, armoredWeapon)) {
+		return 79;
+	}
 	ProfileZoomMemory zoomMemory;
 	if (zoomMemory.Select("One", 2.0F, 1.0F, 6.0F, true) != 2.0F) {
 		return 73;
@@ -245,10 +268,24 @@ int main()
 	std::istringstream legacy(legacyJson);
 	if (!FineZoom3::ReadSettings(legacy, loaded) || loaded.maxZoomRatio != 4.0F ||
 		!loaded.staticOptics || loaded.absoluteZoomLimits ||
-		!loaded.seeThroughScopes || loaded.rememberZoomLevel || loaded.layer != 0 || loaded.priority != 0 || !loaded.weaponRules.empty()) {
+		!loaded.seeThroughScopes || loaded.rememberZoomLevel || loaded.powerArmorOnly ||
+		loaded.layer != 0 || loaded.priority != 0 || !loaded.weaponRules.empty()) {
 		return 31;
 	}
 	const std::string fields = legacyJson.substr(1);
+	Settings armorSettings;
+	armorSettings.powerArmorOnly = true;
+	std::stringstream armorSaved;
+	WriteSettings(armorSaved, armorSettings);
+	Settings armorRestored;
+	if (!ReadSettings(armorSaved, armorRestored) || !armorRestored.powerArmorOnly) {
+		return 80;
+	}
+	std::istringstream invalidArmor("{\"powerArmorOnly\":0," + fields);
+	std::istringstream duplicateArmor("{\"powerArmorOnly\":true,\"powerArmorOnly\":false," + fields);
+	if (ReadSettings(invalidArmor, armorRestored) || ReadSettings(duplicateArmor, armorRestored)) {
+		return 81;
+	}
 	Settings withRules;
 	withRules.weaponRules = { matching, { { "Another.esl", 0xABC }, {} } };
 	std::stringstream savedRules;

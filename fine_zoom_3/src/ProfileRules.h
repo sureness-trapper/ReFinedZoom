@@ -19,12 +19,14 @@ namespace FineZoom3
 		std::int32_t layer{ 0 };
 		std::int32_t priority{ 0 };
 		std::vector<ProfileWeaponRule> weapons;
+		bool powerArmorOnly{ false };
 	};
 
 	struct WeaponForProfile
 	{
 		ProfileForm weapon;
 		std::vector<ProfileForm> attachments;
+		bool inPowerArmor{ false };
 	};
 
 	struct ProfileCandidate
@@ -33,8 +35,23 @@ namespace FineZoom3
 		ProfileRules rules;
 	};
 
+	inline bool SameWeaponSnapshot(const WeaponForProfile& a_left, const WeaponForProfile& a_right)
+	{
+		return a_left.inPowerArmor == a_right.inPowerArmor &&
+			SameProfileForm(a_left.weapon, a_right.weapon) &&
+			a_left.attachments.size() == a_right.attachments.size() &&
+			std::all_of(a_left.attachments.begin(), a_left.attachments.end(), [&](const auto& attachment) {
+				return std::any_of(a_right.attachments.begin(), a_right.attachments.end(), [&](const auto& other) {
+					return SameProfileForm(attachment, other);
+				});
+			});
+	}
+
 	inline bool MatchesProfileRules(const ProfileRules& a_rules, const WeaponForProfile& a_weapon)
 	{
+		if (a_rules.powerArmorOnly && !a_weapon.inPowerArmor) {
+			return false;
+		}
 		if (a_rules.weapons.empty()) {
 			return true;
 		}

@@ -639,7 +639,8 @@ namespace FineZoom3::PluginUI
 		class WeaponEventSink final :
 			public RE::BSTEventSink<RE::ActorEquipManagerEvent::Event>,
 			public RE::BSTEventSink<RE::BGSInventoryListEvent::Event>,
-			public RE::BSTEventSink<RE::MenuOpenCloseEvent>
+			public RE::BSTEventSink<RE::MenuOpenCloseEvent>,
+			public RE::BSTEventSink<RE::TESFurnitureEvent>
 		{
 		public:
 			RE::BSEventNotifyControl ProcessEvent(
@@ -657,6 +658,16 @@ namespace FineZoom3::PluginUI
 				RE::BSTEventSource<RE::BGSInventoryListEvent::Event>*) override
 			{
 				RequestWeaponRefresh();
+				return RE::BSEventNotifyControl::kContinue;
+			}
+
+			RE::BSEventNotifyControl ProcessEvent(
+				const RE::TESFurnitureEvent& a_event,
+				RE::BSTEventSource<RE::TESFurnitureEvent>*) override
+			{
+				if (a_event.actor && a_event.actor->GetFormID() == 0x14) {
+					RequestWeaponRefresh();
+				}
 				return RE::BSEventNotifyControl::kContinue;
 			}
 
@@ -823,7 +834,7 @@ namespace FineZoom3::PluginUI
 					SetStatus("Could not read profile '" + ProfileDisplayName(name) + "'. Check the log.");
 					return false;
 				}
-				a_candidates.push_back({ name, { settings.layer, settings.priority, settings.weaponRules } });
+				a_candidates.push_back({ name, { settings.layer, settings.priority, settings.weaponRules, settings.powerArmorOnly } });
 			}
 			return true;
 		}
@@ -879,17 +890,6 @@ namespace FineZoom3::PluginUI
 			LoadProfileByName(next);
 		}
 
-		bool SameWeaponSnapshot(const WeaponForProfile& a_left, const WeaponForProfile& a_right)
-		{
-			return SameProfileForm(a_left.weapon, a_right.weapon) &&
-				a_left.attachments.size() == a_right.attachments.size() &&
-				std::all_of(a_left.attachments.begin(), a_left.attachments.end(), [&](const auto& attachment) {
-					return std::any_of(a_right.attachments.begin(), a_right.attachments.end(), [&](const auto& other) {
-						return SameProfileForm(attachment, other);
-					});
-				});
-		}
-
 		void UpdateWeaponProfile(bool a_force = false)
 		{
 			auto weapon = ReadEquippedProfileWeapon();
@@ -897,6 +897,11 @@ namespace FineZoom3::PluginUI
 				if (g_equippedProfileWeapon) {
 					g_equippedProfileWeapon.reset();
 					PublishProfiles();
+				}
+				auto* player = RuntimeAccess::GetPlayerCharacter();
+				if (player && GetSettings().powerArmorOnly && !RE::PowerArmor::ActorInPowerArmor(*player) &&
+					ActivateLoadedProfile({}, Settings{})) {
+					SetStatus("Power armor is required; built-in defaults are active.");
 				}
 				return;
 			}
@@ -968,6 +973,7 @@ namespace FineZoom3::PluginUI
 						applied.layer = GetSettings().layer;
 						applied.priority = GetSettings().priority;
 						applied.weaponRules = GetSettings().weaponRules;
+						applied.powerArmorOnly = GetSettings().powerArmorOnly;
 						ApplySettings(applied);
 					}
 				} else {
@@ -1413,6 +1419,7 @@ namespace FineZoom3::PluginUI
 			bool changed = RenderWeaponRules(a_active);
 			ImGuiMCP::Separator();
 			ImGuiMCP::BeginDisabled(a_active.name.empty());
+			changed |= ImGuiMCP::Checkbox("Power armor only", &g_uiSettings.powerArmorOnly);
 			changed |= ImGuiMCP::InputInt("Layer", &g_uiSettings.layer);
 			changed |= ImGuiMCP::InputInt("Priority", &g_uiSettings.priority);
 			ImGuiMCP::EndDisabled();
@@ -1640,6 +1647,11 @@ namespace FineZoom3::PluginUI
 			manager->RegisterSink(&g_weaponEventSink);
 		} else {
 			logger::error("Cannot subscribe to equipment changes: equip manager is unavailable");
+		}
+		if (auto* furniture = RE::TESFurnitureEvent::GetEventSource()) {
+			furniture->RegisterSink(&g_weaponEventSink);
+		} else {
+			logger::error("Cannot subscribe to player furniture events for power armor matching");
 		}
 		if (auto* ui = RE::UI::GetSingleton()) {
 			ui->RegisterSink<RE::MenuOpenCloseEvent>(&g_weaponEventSink);
