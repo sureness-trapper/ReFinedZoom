@@ -1494,15 +1494,7 @@ namespace FineZoom3::PluginUI
 				if (!status.empty()) {
 					ImGuiMCP::TextWrapped("%s", status.c_str());
 				}
-				if (ImGuiMCP::Button("Open Node Debugger") && g_window) {
-					if (g_settingsWindow) {
-						g_settingsWindow->IsOpen = false;
-					}
-					g_window->IsOpen = true;
-					QueueCommand({ CommandType::kScan });
-				}
 				if (g_settingsWindow && g_settingsWindow->IsOpen.load()) {
-					ImGuiMCP::SameLine();
 					if (ImGuiMCP::Button("Close")) {
 						g_settingsWindow->IsOpen = false;
 						ScheduleGameTask();
@@ -1589,6 +1581,11 @@ namespace FineZoom3::PluginUI
 				ScheduleGameTask();
 			}
 
+			ImGuiMCP::Separator();
+			bool debugLogging = DebugLoggingEnabled();
+			if (ImGuiMCP::Checkbox("Debug logging", &debugLogging) && !SetDebugLogging(debugLogging)) {
+				logger::error("Cannot save the debug logging setting");
+			}
 			ImGuiMCP::Separator();
 			RenderHotkeyPicker("Open settings key", kSettingsHotkeyId);
 			ImGuiMCP::Separator();

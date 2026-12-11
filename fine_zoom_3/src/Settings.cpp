@@ -25,7 +25,7 @@ namespace FineZoom3
 		std::filesystem::path g_testSettingsDirectory;
 #endif
 
-		bool g_debugLogging{ false };
+		std::atomic<bool> g_debugLogging{ false };
 
 		std::filesystem::path PluginsDirectory()
 		{
@@ -117,15 +117,14 @@ namespace FineZoom3
 			return directory.empty() ? directory : directory / L"scroll_zoom_refined.json";
 		}
 
-		bool WriteGlobalSettings(const std::string& a_profile, bool a_debug)
+		bool WriteGlobalSettings(bool a_debug)
 		{
 			return WriteFile(GlobalSettingsPath(), [&](std::ostream& output) {
-				output << "{\n  \"activeProfile\": \"" << a_profile << "\",\n"
-					   << "  \"debugLogging\": " << (a_debug ? "true" : "false") << "\n}\n";
+				output << "{\n  \"debugLogging\": " << (a_debug ? "true" : "false") << "\n}\n";
 			});
 		}
 
-		bool ReadGlobalSettings(std::string& a_profile, bool& a_debug)
+		bool ReadGlobalSettings(bool& a_debug)
 		{
 			const auto path = GlobalSettingsPath();
 			if (path.empty()) {
@@ -138,12 +137,10 @@ namespace FineZoom3
 				return false;
 			}
 			if (!exists) {
-				a_profile.clear();
 				a_debug = false;
-				return WriteGlobalSettings(a_profile, a_debug);
+				return WriteGlobalSettings(a_debug);
 			}
 			std::ifstream input(path);
-			bool profileSeen = false;
 			bool debugSeen = false;
 			bool valid = (input >> std::ws).get() == '{';
 			while (valid) {
@@ -152,9 +149,9 @@ namespace FineZoom3
 					valid = false;
 					break;
 				}
-				if (key == "activeProfile" && !profileSeen) {
-					profileSeen = true;
-					valid = ReadRuleString(input, a_profile) && (a_profile.empty() || ValidProfileName(a_profile));
+				if (key == "activeProfile") {
+					std::string ignored;
+					valid = ReadRuleString(input, ignored);
 				} else if (key == "debugLogging" && !debugSeen) {
 					debugSeen = true;
 					valid = static_cast<bool>(input >> std::boolalpha >> a_debug);
@@ -170,7 +167,7 @@ namespace FineZoom3
 				}
 				valid = separator == ',';
 			}
-			if (!valid || !profileSeen || !debugSeen ||
+			if (!valid || !debugSeen ||
 				(input >> std::ws).peek() != std::char_traits<char>::eof()) {
 				logger::error("Invalid or unreadable global settings '{}'; settings were not changed", path.string());
 				return false;
@@ -257,9 +254,8 @@ namespace FineZoom3
 
 	void LoadSettings()
 	{
-		std::string activeProfile;
 		bool debugLogging = false;
-		if (!ReadGlobalSettings(activeProfile, debugLogging) || !ReloadProfileCache()) {
+		if (!ReadGlobalSettings(debugLogging) || !ReloadProfileCache()) {
 			g_profileCacheReady = false;
 			logger::error("Keeping current settings because the profile cache could not be refreshed");
 			return;
@@ -267,18 +263,9 @@ namespace FineZoom3
 		g_debugLogging = debugLogging;
 		spdlog::set_level(g_debugLogging ? spdlog::level::debug : spdlog::level::info);
 		g_settings = Settings{};
-		g_activeProfile = std::move(activeProfile);
+		g_activeProfile.clear();
 
 		Settings loaded;
-		if (!g_activeProfile.empty()) {
-			if (LoadProfile(g_activeProfile, loaded)) {
-				g_settings = loaded;
-				logger::info("Loaded profile '{}'", g_activeProfile);
-				return;
-			}
-			logger::warn("Cannot load active profile '{}'; selecting an available profile", g_activeProfile);
-			g_activeProfile.clear();
-		}
 		std::vector<ProfileCandidate> candidates;
 		for (const auto& name : ListProfiles()) {
 			if (!LoadProfile(name, loaded)) {
@@ -382,11 +369,23 @@ namespace FineZoom3
 			logger::error("Cannot activate profile '{}': profile cache is unavailable", a_name);
 			return false;
 		}
-		if (!WriteGlobalSettings(a_name, g_debugLogging)) {
-			return false;
-		}
 		g_activeProfile = a_name;
 		g_settings = a_settings;
+		return true;
+	}
+
+	bool DebugLoggingEnabled()
+	{
+		return g_debugLogging;
+	}
+
+	bool SetDebugLogging(bool a_enabled)
+	{
+		if (!WriteGlobalSettings(a_enabled)) {
+			return false;
+		}
+		g_debugLogging = a_enabled;
+		spdlog::set_level(a_enabled ? spdlog::level::debug : spdlog::level::info);
 		return true;
 	}
 

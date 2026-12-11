@@ -534,7 +534,7 @@ int main()
 		return 16;
 	}
 	FineZoom3::LoadSettings();
-	if (FineZoom3::GetActiveProfile() != "Master settings" ||
+	if (FineZoom3::GetActiveProfile() != "Default" ||
 		!FineZoom3::DeleteProfile("Master settings") || !FineZoom3::DeleteProfile("Default") ||
 		!FineZoom3::ActivateProfile("", defaults)) {
 		return 45;
@@ -569,8 +569,9 @@ int main()
 		return 27;
 	}
 	FineZoom3::LoadSettings();
-	const auto& duplicate = FineZoom3::GetSettings();
-	if (FineZoom3::GetActiveProfile() != "Profile 2" || duplicate.pitch != 84.0F ||
+	Settings duplicate;
+	if (FineZoom3::GetActiveProfile() != "Profile 1" || !FineZoom3::LoadProfile("Profile 2", duplicate) ||
+		duplicate.pitch != 84.0F ||
 		duplicate.zoomStep != edited.zoomStep || duplicate.minZoomRatio != edited.minZoomRatio ||
 		duplicate.maxZoomRatio != edited.maxZoomRatio || duplicate.offsetX != edited.offsetX ||
 		duplicate.offsetY != edited.offsetY || duplicate.offsetZ != edited.offsetZ ||
@@ -697,19 +698,23 @@ int main()
 	const auto globalPath = directory.path / "scroll_zoom_refined.json";
 	{
 		std::ofstream global(globalPath);
-		global << "{\"activeProfile\":\"\", \"debugLogging\":true}\n";
+		global << "{\"activeProfile\":\"Legacy\", \"debugLogging\":true}\n";
 	}
 	LoadSettings();
 	if (!ProfileCacheReady() || spdlog::get_level() != spdlog::level::debug ||
 		!CreateProfile("Debug", defaults) || !ActivateProfile("Debug", defaults)) {
 		return 66;
 	}
+	if (!SetDebugLogging(false) || DebugLoggingEnabled() || spdlog::get_level() != spdlog::level::info ||
+		!SetDebugLogging(true) || !DebugLoggingEnabled() || spdlog::get_level() != spdlog::level::debug) {
+		return 72;
+	}
 	{
 		std::ifstream global(globalPath);
 		std::stringstream contents;
 		contents << global.rdbuf();
 		if (contents.str().find("\"debugLogging\": true") == std::string::npos ||
-			contents.str().find("\"activeProfile\": \"Debug\"") == std::string::npos) {
+			contents.str().find("activeProfile") != std::string::npos) {
 			return 67;
 		}
 	}

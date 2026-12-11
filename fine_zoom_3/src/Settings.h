@@ -417,6 +417,8 @@ namespace FineZoom3
 	bool DeleteProfile(const std::string& a_name);
 	bool ActivateProfile(const std::string& a_name, const Settings& a_settings);
 	void SetSettings(const Settings& a_settings);
+	bool DebugLoggingEnabled();
+	bool SetDebugLogging(bool a_enabled);
 #ifdef SCROLL_ZOOM_SETTINGS_TEST
 	void SetTestSettingsDirectory(const std::string& a_directory);
 #endif

@@ -76,17 +76,17 @@ current profile** create a profile without overwriting existing profiles and
 open it for editing. If no profile is active, the new profile is activated.
 Matching is triggered by equipment, inventory and player furniture events and
 when the weapon workbench closes, rather than by a periodic weapon check.
-The active profile and global debug logging flag are stored in
-`Data\F4SE\Plugins\scroll_zoom_refined.json`. Set `"debugLogging": true` for
-diagnostic logging (default: `false`), then load a save or start a new game to
-apply the change. Earlier profile locations are not migrated automatically.
+The active profile is not saved; it is chosen by matching on load. The global debug
+logging flag is stored in `Data\F4SE\Plugins\scroll_zoom_refined.json` and toggled
+by **Debug logging** in the framework's Settings section (default: `false`);
+it applies immediately. Earlier profile locations are not migrated automatically.
 Mouse 4 cycles through the winning profiles in ascending layer order. If no profile
 matches, cycling uses the built-in defaults. Configure the key in
 the framework's Settings section. Existing saved key bindings are preserved.
 Mouse 4 and Mouse 5 are also available when supported by the installed F4SE
 Menu Framework version. Mouse bindings may also activate the game's controls.
 
-The **Open Node Debugger** button opens the debugger, which scans the
+The **Node Debugger** section of the framework menu scans the
 first-person scene tree returned by `player->Get3D(true)`, logs whether it
 matches `firstPerson3D`, and allows selecting nodes. **Apply To Selected**
 and **Insert Chest Helper + Apply** use the angles from the settings window
