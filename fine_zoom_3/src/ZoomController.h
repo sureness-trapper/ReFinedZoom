@@ -1,9 +1,59 @@
 #pragma once
 
+#include "Settings.h"
+
+#include <algorithm>
 #include <cmath>
+#include <string>
+#include <vector>
 
 namespace FineZoom3
 {
+	class ProfileZoomMemory
+	{
+	public:
+		void Remember(const std::string& a_profile, float a_multiplier, bool a_enabled)
+		{
+			if (a_profile.empty() || !a_enabled) {
+				return;
+			}
+			const auto found = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) {
+				return SameProfileName(entry.name, a_profile);
+			});
+			if (found == entries.end()) {
+				entries.push_back({ a_profile, a_multiplier });
+			} else {
+				found->multiplier = a_multiplier;
+			}
+		}
+
+		float Select(const std::string& a_profile, float a_original, float a_minimum, float a_maximum, bool a_enabled) const
+		{
+			const auto found = std::find_if(entries.begin(), entries.end(), [&](const auto& entry) {
+				return SameProfileName(entry.name, a_profile);
+			});
+			if (a_enabled && found != entries.end()) {
+				return std::clamp(found->multiplier, a_minimum, a_maximum);
+			}
+			return a_original < a_minimum || a_original > a_maximum ? a_minimum : a_original;
+		}
+
+		void Forget(const std::string& a_profile)
+		{
+			std::erase_if(entries, [&](const auto& entry) { return SameProfileName(entry.name, a_profile); });
+		}
+
+		void Clear() { entries.clear(); }
+
+	private:
+		struct Entry
+		{
+			std::string name;
+			float multiplier;
+		};
+		std::vector<Entry> entries;
+	};
+
 	enum class SeeThroughScopesAction
 	{
 		kNone,
@@ -42,12 +92,13 @@ namespace FineZoom3
 		return true;
 	}
 
-	struct Settings;
 	bool InstallInputHandler();
 	bool HandleScrollWheel(bool a_wheelDown);
 	bool IsPlayerAiming();
 	bool CanApplyZoomSettings(const Settings& a_settings);
-	void RefreshZoomSettings();
+	void RefreshZoomSettings(bool a_profileChanged = false);
+	void SetRememberZoomLevel(bool a_enabled);
+	void ForgetProfileZoom(const std::string& a_profile);
 	void RefreshModelFov();
 	void ResetZoomState();
 }

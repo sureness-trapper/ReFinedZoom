@@ -57,6 +57,7 @@ namespace FineZoom3
 		};
 
 		ZoomState g_zoomState;
+		ProfileZoomMemory g_profileZoomMemory;
 		bool g_nodeDebugInputHandlerInstalled{ false };
 		RE::PlayerInputHandler* g_updateHandler{ nullptr };
 		std::uint32_t g_aimSnapshotCount{ 0 };
@@ -279,8 +280,7 @@ namespace FineZoom3
 			}
 			if (g_zoomState.modelFovAdjusted && g_zoomState.modelFovScopeActive) {
 				if (auto* playerCamera = RuntimeAccess::GetPlayerCamera();
-					playerCamera && playerCamera->fovAdjustTarget == 0.0F &&
-					playerCamera->fovAdjustCurrent != 0.0F) {
+					playerCamera && playerCamera->fovAdjustCurrent != 0.0F) {
 					g_zoomState.aiming = false;
 					g_zoomState.zooming = false;
 					g_zoomState.zoomData = nullptr;
@@ -332,7 +332,7 @@ namespace FineZoom3
 			g_zoomState.lastOffset = g_zoomState.originalOffset;
 			g_zoomState.currentMultiplier = originalMultiplier;
 			g_zoomState.zooming = true;
-			RefreshZoomSettings();
+			RefreshZoomSettings(true);
 
 			if (auto* playerCamera = RuntimeAccess::GetPlayerCamera();
 				playerCamera && std::isfinite(playerCamera->firstPersonFOV)) {
@@ -470,7 +470,7 @@ namespace FineZoom3
 
 		void UpdateAiming()
 		{
-			if (!IsAiming()) {
+			if (!IsAiming() || !IsPlayerSighted()) {
 				if (g_zoomState.aiming) {
 					EndAiming();
 				}
@@ -508,6 +508,7 @@ namespace FineZoom3
 			}
 
 			g_zoomState.currentMultiplier = nextMultiplier;
+			g_profileZoomMemory.Remember(GetActiveProfile(), nextMultiplier, GetSettings().rememberZoomLevel);
 			g_zoomState.zoomData->zoomData.fovMult = nextMultiplier;
 			g_zoomState.modelFovZoomTransition = true;
 			logger::debug(
@@ -627,7 +628,7 @@ namespace FineZoom3
 			std::isfinite(g_zoomState.originalOffset.z + a_settings.offsetZ);
 	}
 
-	void RefreshZoomSettings()
+	void RefreshZoomSettings(bool a_profileChanged)
 	{
 		if (!g_zoomState.zooming || !g_zoomState.zoomData) {
 			return;
@@ -641,7 +642,9 @@ namespace FineZoom3
 		}
 		g_zoomState.minimumMultiplier = minimum;
 		g_zoomState.maximumMultiplier = maximum;
-		const float clamped = std::clamp(g_zoomState.currentMultiplier, minimum, maximum);
+		const float clamped = a_profileChanged ?
+			g_profileZoomMemory.Select(GetActiveProfile(), g_zoomState.originalMultiplier, minimum, maximum, settings.rememberZoomLevel) :
+			std::clamp(g_zoomState.currentMultiplier, minimum, maximum);
 		if (clamped != g_zoomState.currentMultiplier) {
 			g_zoomState.currentMultiplier = clamped;
 			g_zoomState.zoomData->zoomData.fovMult = clamped;
@@ -668,11 +671,26 @@ namespace FineZoom3
 		g_zoomState.offsetAdjusted = true;
 	}
 
+	void SetRememberZoomLevel(bool a_enabled)
+	{
+		if (!a_enabled) {
+			g_profileZoomMemory.Forget(GetActiveProfile());
+		} else if (g_zoomState.zooming) {
+			g_profileZoomMemory.Remember(GetActiveProfile(), g_zoomState.currentMultiplier, true);
+		}
+	}
+
+	void ForgetProfileZoom(const std::string& a_profile)
+	{
+		g_profileZoomMemory.Forget(a_profile);
+	}
+
 	void ResetZoomState()
 	{
 		EndAiming();
 		RestoreModelFov();
 		g_zoomState = {};
+		g_profileZoomMemory.Clear();
 		g_wasSighted = false;
 		g_wasSeeThroughScopesEnabled = GetSettings().seeThroughScopes;
 	}

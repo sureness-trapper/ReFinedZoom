@@ -728,6 +728,9 @@ namespace FineZoom3::PluginUI
 				logger::error("Settings exceed the current weapon's numeric range");
 				return false;
 			}
+			if (a_settings.rememberZoomLevel != GetSettings().rememberZoomLevel) {
+				SetRememberZoomLevel(a_settings.rememberZoomLevel);
+			}
 			SetSettings(a_settings);
 			RefreshZoomSettings();
 			RefreshModelFov();
@@ -786,13 +789,20 @@ namespace FineZoom3::PluginUI
 				SetStatus("Profile exceeds the current weapon's numeric range; it was not loaded.");
 				return false;
 			}
+			const bool profileChanged = !SameProfileName(GetActiveProfile(), a_name);
+			const bool rememberChanged = a_settings.rememberZoomLevel != GetSettings().rememberZoomLevel;
 			if (!ActivateProfile(a_name, a_settings)) {
 				SetStatus("Could not remember the active profile; it was not loaded. Check the log.");
 				return false;
 			}
+			if (!a_settings.rememberZoomLevel) {
+				ForgetProfileZoom(a_name);
+			} else if (!profileChanged && rememberChanged) {
+				SetRememberZoomLevel(true);
+			}
 			++g_profileGeneration;
 			g_editProfile = a_name;
-			RefreshZoomSettings();
+			RefreshZoomSettings(profileChanged);
 			RefreshModelFov();
 			g_rotationNeedsApply = true;
 			PublishProfiles(true);
@@ -816,24 +826,6 @@ namespace FineZoom3::PluginUI
 				a_candidates.push_back({ name, { settings.layer, settings.priority, settings.weaponRules } });
 			}
 			return true;
-		}
-
-		bool HasPriorityConflict(const std::string& a_name, const Settings& a_settings)
-		{
-			for (const auto& name : ListProfiles()) {
-				if (SameProfileName(name, a_name)) {
-					continue;
-				}
-				Settings other;
-				if (!LoadProfile(name, other)) {
-					logger::error("Cannot check priority against profile '{}'", name);
-					return true;
-				}
-				if (other.layer == a_settings.layer && other.priority == a_settings.priority) {
-					return true;
-				}
-			}
-			return false;
 		}
 
 		void EditProfileByName(const std::string& a_name)
@@ -1031,23 +1023,7 @@ namespace FineZoom3::PluginUI
 				} else if (!ValidSettings(newSettings)) {
 					SetStatus("Settings are invalid for the current weapon; profile was not created.");
 				} else {
-					std::vector<ProfileCandidate> profiles;
-					if (!ReadLayerCandidates(profiles)) {
-						break;
-					}
-					const auto conflicts = [&]() {
-						return std::any_of(profiles.begin(), profiles.end(), [&](const auto& candidate) {
-							return candidate.rules.layer == newSettings.layer &&
-								candidate.rules.priority == newSettings.priority;
-						});
-					};
-					while (conflicts() &&
-						newSettings.priority > std::numeric_limits<int>::min()) {
-						--newSettings.priority;
-					}
-					if (conflicts()) {
-						SetStatus("Could not assign a unique priority.");
-					} else if (CreateProfile(a_command.name, newSettings)) {
+					if (CreateProfile(a_command.name, newSettings)) {
 						if (GetActiveProfile().empty()) {
 							if (!ActivateLoadedProfile(a_command.name, newSettings)) {
 								SetStatus("Profile was created, but could not be activated. Check the log.");
@@ -1076,13 +1052,11 @@ namespace FineZoom3::PluginUI
 					SetStatus("Settings are invalid for the current weapon; profile was not saved.");
 				} else if (!LoadProfile(a_command.name, savedSettings)) {
 					SetStatus("Could not read profile before saving. Check the log.");
-				} else if ((savedSettings.layer != a_command.settings.layer ||
-						savedSettings.priority != a_command.settings.priority) &&
-					HasPriorityConflict(a_command.name, a_command.settings)) {
-					SetStatus("Another profile has this layer and priority, or could not be read.");
 				} else if (SaveProfile(a_command.name, a_command.settings)) {
 					if (SameProfileName(a_command.name, GetActiveProfile())) {
 						ApplySettings(a_command.settings);
+					} else if (!a_command.settings.rememberZoomLevel) {
+						ForgetProfileZoom(a_command.name);
 					}
 					PublishProfiles();
 					SetStatus("Saved profile '" + ProfileDisplayName(a_command.name) + "'.");
@@ -1113,6 +1087,7 @@ namespace FineZoom3::PluginUI
 					switchedFromDeleted = true;
 				}
 				if (DeleteProfile(a_command.name)) {
+					ForgetProfileZoom(a_command.name);
 					if (SameProfileName(g_editProfile, a_command.name)) {
 						EditProfileByName(GetActiveProfile());
 					}
@@ -1374,7 +1349,7 @@ namespace FineZoom3::PluginUI
 			if (!weaponAvailable) {
 				ImGuiMCP::TextWrapped("No equipped weapon available for rule matching. Check the log if a weapon is equipped.");
 			}
-			const char* filterNames[] = { "All profiles", "Layer winners", "Other profiles" };
+			const char* filterNames[] = { "All profiles", "Active profiles", "Inactive profiles" };
 			if (ImGuiMCP::BeginCombo("Filter##ProfileFilter", filterNames[filter], 0)) {
 				for (int i = 0; i < 3; ++i) {
 					if (ImGuiMCP::Selectable(filterNames[i], filter == i)) {
@@ -1434,13 +1409,14 @@ namespace FineZoom3::PluginUI
 			if (!a_active.active) {
 				ImGuiMCP::TextWrapped("Editing only; this profile is not active.");
 			}
-			ImGuiMCP::TextWrapped("Selecting a layer winner activates it; other profiles open for editing only.");
+			ImGuiMCP::TextWrapped("Selecting an active profile activates it; inactive profiles open for editing only.");
+			bool changed = RenderWeaponRules(a_active);
+			ImGuiMCP::Separator();
 			ImGuiMCP::BeginDisabled(a_active.name.empty());
-			bool changed = ImGuiMCP::InputInt("Layer", &g_uiSettings.layer);
+			changed |= ImGuiMCP::InputInt("Layer", &g_uiSettings.layer);
 			changed |= ImGuiMCP::InputInt("Priority", &g_uiSettings.priority);
 			ImGuiMCP::EndDisabled();
 			ImGuiMCP::TextWrapped("Highest priority wins each layer. Save changes to update cycling.");
-			changed |= RenderWeaponRules(a_active);
 			ImGuiMCP::Separator();
 			return changed;
 		}
@@ -1461,6 +1437,7 @@ namespace FineZoom3::PluginUI
 				changed |= ImGuiMCP::Checkbox("Static optics", &g_uiSettings.staticOptics);
 				changed |= ImGuiMCP::Checkbox("See Through Scopes", &g_uiSettings.seeThroughScopes);
 				changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
+				changed |= ImGuiMCP::Checkbox("Remember zoom level", &g_uiSettings.rememberZoomLevel);
 				changed |= ImGuiMCP::Checkbox("Absolute zoom limits", &g_uiSettings.absoluteZoomLimits);
 				changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
 					&g_uiSettings.minZoomRatio, 0.1F, 1.0F, "%.3f");
@@ -1512,9 +1489,9 @@ namespace FineZoom3::PluginUI
 
 		void __stdcall RenderSettingsWindow()
 		{
-			ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 1100.0F, 937.5F }, ImGuiMCP::ImGuiCond_FirstUseEver);
+			ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 1100.0F, 1171.875F }, ImGuiMCP::ImGuiCond_FirstUseEver);
 			bool open = true;
-			if (ImGuiMCP::Begin("Scroll Zoom ReFined Settings##ScrollZoomSettingsV4", &open, 0)) {
+			if (ImGuiMCP::Begin("Scroll Zoom ReFined Settings##ScrollZoomSettingsV5", &open, 0)) {
 				RenderSettings();
 			}
 			ImGuiMCP::End();

@@ -41,6 +41,7 @@ namespace FineZoom3
 		bool staticOptics{ true };
 		bool absoluteZoomLimits{ false };
 		bool seeThroughScopes{ true };
+		bool rememberZoomLevel{ false };
 		int layer{ 0 };
 		int priority{ 0 };
 		std::vector<ProfileWeaponRule> weaponRules;
@@ -240,6 +241,7 @@ namespace FineZoom3
 		bool seenStaticOptics = false;
 		bool seenAbsoluteZoomLimits = false;
 		bool seenSeeThroughScopes = false;
+		bool seenRememberZoomLevel = false;
 		bool seenLayer = false;
 		bool seenPriority = false;
 		bool seenWeaponRules = false;
@@ -280,6 +282,11 @@ namespace FineZoom3
 				} else if (key == "seeThroughScopes" && !seenSeeThroughScopes) {
 					seenSeeThroughScopes = true;
 					if (!(a_input >> std::boolalpha >> loaded.seeThroughScopes)) {
+						return false;
+					}
+				} else if (key == "rememberZoomLevel" && !seenRememberZoomLevel) {
+					seenRememberZoomLevel = true;
+					if (!(a_input >> std::boolalpha >> loaded.rememberZoomLevel)) {
 						return false;
 					}
 				} else if (key == "layer" && !seenLayer) {
@@ -339,6 +346,7 @@ namespace FineZoom3
 		a_output << "  \"staticOptics\": " << (a_settings.staticOptics ? "true" : "false") << ",\n";
 		a_output << "  \"absoluteZoomLimits\": " << (a_settings.absoluteZoomLimits ? "true" : "false") << ",\n";
 		a_output << "  \"seeThroughScopes\": " << (a_settings.seeThroughScopes ? "true" : "false") << ",\n";
+		a_output << "  \"rememberZoomLevel\": " << (a_settings.rememberZoomLevel ? "true" : "false") << ",\n";
 		a_output << "  \"layer\": " << a_settings.layer << ",\n";
 		a_output << "  \"priority\": " << a_settings.priority << ",\n";
 		a_output << "  \"weaponRules\": [";

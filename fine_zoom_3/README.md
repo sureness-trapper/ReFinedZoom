@@ -55,19 +55,18 @@ Create, save, and delete update the cache after the file operation succeeds. If
 any profile cannot be read, the previous settings remain active and matching is
 paused until the files are fixed and a save is loaded again.
 
-On weapon or attachment changes, the highest-priority matching profile in each
-layer wins, with alphabetical order breaking existing ties. The current layer
+On weapon or attachment changes, weapon and attachment rules are checked first.
+The highest-priority matching profile in each layer wins; profiles may share a
+layer and priority, with alphabetical order breaking ties. The current layer
 is retained if it has a winner; otherwise the lowest matching layer is chosen.
 If nothing matches, the active profile is cleared and unsaved built-in defaults
 are restored; saved profiles are not changed. The profile list can
-be filtered to winners or other profiles; choosing a winner activates it, while
+be filtered to active or inactive profiles; choosing an active profile activates it, while
 choosing another opens it for editing without activating it. **Create new profile** and **Duplicate
 current profile** create a profile without overwriting existing profiles and
 open it for editing. If no profile is active, the new profile is activated.
-New profiles are assigned an unused priority in their layer.
 Matching is triggered by equipment and inventory events and when the weapon
 workbench closes, rather than by a periodic weapon check.
-The UI rejects new layer/priority conflicts; existing ties remain editable.
 The active profile and global debug logging flag are stored in
 `Data\F4SE\Plugins\scroll_zoom_refined.json`. Set `"debugLogging": true` for
 diagnostic logging (default: `false`), then load a save or start a new game to
@@ -93,8 +92,14 @@ cross-heap destruction during scene-tree teardown.
 The per-profile **Static optics** setting enables FineZoom2-style model FOV
 compensation while scoped. It defaults to enabled, including for existing
 profiles without the setting. Disable it to stop compensation and restore the
-previous model FOV where still owned by this plugin. The current zoom level is
-temporary and resets when aiming ends; use **Save** to persist profile changes.
+previous model FOV where still owned by this plugin. Enable **Remember zoom
+level** to remember a profile's last adjusted zoom across aiming and profile
+switches, including weapon changes. It defaults to off, including for existing
+profiles. The remembered multiplier is clamped to the current weapon's bounds.
+Zoom memory is not saved and is cleared when disabled, loading a save, or
+starting a new game; use **Save** to persist the setting.
+When zoom is not remembered, it resets to the weapon's original multiplier if
+that is within the profile's limits; otherwise it resets to the profile minimum.
 
 The per-profile **See Through Scopes** setting defaults to on, including for
 existing profiles. When off, the plugin requests the same player

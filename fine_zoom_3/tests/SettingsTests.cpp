@@ -69,6 +69,48 @@ int main()
 		!MatchesProfileRules({ 0, 0, { missingAttachment, matching } }, weapon)) {
 		return 40;
 	}
+	const std::vector<ProfileCandidate> tiedWeaponProfiles{
+		{ "Alpha unmatched", { 0, 5, { missingAttachment } } },
+		{ "Zulu matched", { 0, 5, { matching } } },
+		{ "Aardvark wrong weapon", { 0, 20, { { { "Weapons.esp", 0x124 }, {} } } } }
+	};
+	const auto tiedWeaponWinners = WinningProfileLayers(tiedWeaponProfiles, weapon);
+	if (tiedWeaponWinners.size() != 1 || tiedWeaponWinners.front().name != "Zulu matched") {
+		return 72;
+	}
+	ProfileZoomMemory zoomMemory;
+	if (zoomMemory.Select("One", 2.0F, 1.0F, 6.0F, true) != 2.0F) {
+		return 73;
+	}
+	if (zoomMemory.Select("One", 4.0F, 1.2F, 2.0F, false) != 1.2F ||
+		zoomMemory.Select("One", 0.5F, 1.2F, 2.0F, false) != 1.2F ||
+		zoomMemory.Select("One", 4.0F, 1.2F, 2.0F, true) != 1.2F ||
+		zoomMemory.Select("One", 1.5F, 1.2F, 2.0F, false) != 1.5F) {
+		return 77;
+	}
+	zoomMemory.Remember("One", 4.0F, true);
+	zoomMemory.Remember("Two", 5.0F, true);
+	zoomMemory.Remember("", 6.0F, true);
+	zoomMemory.Remember("Disabled", 6.0F, false);
+	if (zoomMemory.Select("one", 2.0F, 1.0F, 6.0F, true) != 4.0F ||
+		zoomMemory.Select("One", 2.0F, 1.0F, 6.0F, false) != 2.0F ||
+		zoomMemory.Select("One", 4.0F, 1.2F, 2.0F, false) != 1.2F ||
+		zoomMemory.Select("Disabled", 2.0F, 1.0F, 6.0F, true) != 2.0F ||
+		zoomMemory.Select("Two", 2.0F, 1.0F, 3.0F, true) != 3.0F ||
+		zoomMemory.Select("Two", 2.0F, 1.0F, 6.0F, true) != 5.0F ||
+		zoomMemory.Select("", 2.0F, 1.0F, 6.0F, true) != 2.0F) {
+		return 74;
+	}
+	zoomMemory.Remember("ONE", 3.0F, true);
+	zoomMemory.Forget("two");
+	if (zoomMemory.Select("One", 2.0F, 1.0F, 6.0F, true) != 3.0F ||
+		zoomMemory.Select("Two", 2.0F, 1.0F, 6.0F, true) != 2.0F) {
+		return 75;
+	}
+	zoomMemory.Clear();
+	if (zoomMemory.Select("One", 2.0F, 1.0F, 6.0F, true) != 2.0F) {
+		return 76;
+	}
 	const auto noMatches = WinningProfileLayers({ { "Missing", { 0, 0, { missingAttachment } } } }, weapon);
 	if (!noMatches.empty() || !NextWinningProfile(noMatches, "Previously active").empty()) {
 		return 46;
@@ -180,6 +222,7 @@ int main()
 	settings.staticOptics = false;
 	settings.absoluteZoomLimits = true;
 	settings.seeThroughScopes = false;
+	settings.rememberZoomLevel = true;
 	settings.layer = -3;
 	settings.priority = -7;
 	std::stringstream saved;
@@ -191,7 +234,8 @@ int main()
 		loaded.offsetY != settings.offsetY || loaded.offsetZ != settings.offsetZ ||
 		loaded.yaw != settings.yaw || loaded.pitch != settings.pitch || loaded.roll != settings.roll ||
 		loaded.staticOptics != settings.staticOptics || loaded.absoluteZoomLimits != settings.absoluteZoomLimits ||
-		loaded.seeThroughScopes != settings.seeThroughScopes || loaded.layer != settings.layer ||
+		loaded.seeThroughScopes != settings.seeThroughScopes || loaded.rememberZoomLevel != settings.rememberZoomLevel ||
+		loaded.layer != settings.layer ||
 		loaded.priority != settings.priority) {
 		return 9;
 	}
@@ -201,7 +245,7 @@ int main()
 	std::istringstream legacy(legacyJson);
 	if (!FineZoom3::ReadSettings(legacy, loaded) || loaded.maxZoomRatio != 4.0F ||
 		!loaded.staticOptics || loaded.absoluteZoomLimits ||
-		!loaded.seeThroughScopes || loaded.layer != 0 || loaded.priority != 0 || !loaded.weaponRules.empty()) {
+		!loaded.seeThroughScopes || loaded.rememberZoomLevel || loaded.layer != 0 || loaded.priority != 0 || !loaded.weaponRules.empty()) {
 		return 31;
 	}
 	const std::string fields = legacyJson.substr(1);
@@ -283,6 +327,8 @@ int main()
 	std::istringstream duplicateAbsolute("{\"absoluteZoomLimits\":true,\"absoluteZoomLimits\":false," + fields);
 	std::istringstream invalidSts("{\"seeThroughScopes\":0," + fields);
 	std::istringstream duplicateSts("{\"seeThroughScopes\":true,\"seeThroughScopes\":false," + fields);
+	std::istringstream invalidRemember("{\"rememberZoomLevel\":0," + fields);
+	std::istringstream duplicateRemember("{\"rememberZoomLevel\":true,\"rememberZoomLevel\":false," + fields);
 	std::istringstream invalidLayer("{\"layer\":1.5," + fields);
 	std::istringstream duplicateLayer("{\"layer\":-1,\"layer\":-2," + fields);
 	std::istringstream duplicatePriority("{\"priority\":1,\"priority\":2," + fields);
@@ -290,6 +336,7 @@ int main()
 	if (FineZoom3::ReadSettings(invalidFlag, loaded) || FineZoom3::ReadSettings(duplicateFlag, loaded) ||
 		FineZoom3::ReadSettings(invalidAbsolute, loaded) || FineZoom3::ReadSettings(duplicateAbsolute, loaded) ||
 		FineZoom3::ReadSettings(invalidSts, loaded) || FineZoom3::ReadSettings(duplicateSts, loaded) ||
+		FineZoom3::ReadSettings(invalidRemember, loaded) || FineZoom3::ReadSettings(duplicateRemember, loaded) ||
 		FineZoom3::ReadSettings(invalidLayer, loaded) || FineZoom3::ReadSettings(duplicateLayer, loaded) ||
 		FineZoom3::ReadSettings(duplicatePriority, loaded) ||
 		FineZoom3::ReadSettings(trailingComma, loaded)) {
@@ -387,7 +434,7 @@ int main()
 		!FineZoom3::ActivateProfile("", defaults)) {
 		return 45;
 	}
-	if (!defaults.staticOptics || defaults.absoluteZoomLimits || !defaults.seeThroughScopes ||
+	if (!defaults.staticOptics || defaults.absoluteZoomLimits || !defaults.seeThroughScopes || defaults.rememberZoomLevel ||
 		!FineZoom3::CreateProfile("Profile 1", defaults) ||
 		FineZoom3::CreateProfile("profile 1", defaults) ||
 		!FineZoom3::LoadProfile("Profile 1", loaded) ||
@@ -401,7 +448,8 @@ int main()
 		return 18;
 	}
 	FineZoom3::LoadSettings();
-	if (FineZoom3::GetActiveProfile() != "Profile 1" || FineZoom3::GetSettings().pitch != 42.0F) {
+	if (FineZoom3::GetActiveProfile() != "Profile 1" || FineZoom3::GetSettings().pitch != 42.0F ||
+		!FineZoom3::GetSettings().rememberZoomLevel) {
 		return 19;
 	}
 	edited.pitch = 84.0F;
@@ -423,6 +471,7 @@ int main()
 		duplicate.offsetY != edited.offsetY || duplicate.offsetZ != edited.offsetZ ||
 		duplicate.yaw != edited.yaw || duplicate.roll != edited.roll || duplicate.staticOptics != edited.staticOptics ||
 		duplicate.absoluteZoomLimits != edited.absoluteZoomLimits || duplicate.seeThroughScopes != edited.seeThroughScopes ||
+		duplicate.rememberZoomLevel != edited.rememberZoomLevel ||
 		!FineZoom3::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F) {
 		return 28;
 	}
