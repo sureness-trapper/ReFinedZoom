@@ -10,12 +10,12 @@ window. It can also be opened from the Scroll Zoom ReFined section of the
 framework's menu. Use its Close button to return to the game.
 
 The window provides the multiplier step (default 0.5), minimum and maximum
-zoom limits (defaults 1 and 4), and X/Y/Z camera offsets added to that weapon's
+zoom limits (both default to 1), and X/Y/Z camera offsets added to that weapon's
 original offsets while aiming. By default, limits are ratios relative to each
 weapon's original multiplier. Enable **Absolute zoom limits** to use them as
 direct zoom multipliers instead. Switching modes retains the entered numbers
 and may immediately clamp the current zoom. The mode is saved per profile;
-existing profiles default to relative limits. For compatibility, the JSON
+existing profiles retain their saved limits and default to relative limits. For compatibility, the JSON
 fields remain named `minZoomRatio` and `maxZoomRatio` in both modes.
 Offsets default to zero and are restored on aim end when still owned by the
 plugin. Zoom is available for weapons with valid positive multipliers, including
@@ -34,20 +34,27 @@ saved automatically. Use **Save** before switching profiles or exiting.
 Invalid values are not applied. Save failures are shown in the UI and logged.
 The old Documents text file is no longer read.
 
-The settings window manages profiles containing all settings. The undeletable
-**Default** profile uses `scroll_zoom_refined\master_settings.json`
-next to the plugin DLL (`Data\F4SE\Plugins\`). Other profiles use individual
-JSON files in `scroll_zoom_refined\profiles`. Choose a profile in the dropdown
-to load it. **Create new profile** creates and activates a profile with default
-values. **Duplicate current profile** creates and activates a profile containing
-the current values, including unsaved edits. Neither overwrites existing profiles.
+The settings window's left panel manages profiles containing all settings.
+Profiles use individual JSON files in `scroll_zoom_refined\profiles` next to
+the plugin DLL (`Data\F4SE\Plugins\`). There is no special default profile;
+when no profiles exist, unsaved built-in defaults are used. The old
+`scroll_zoom_refined\master_settings.json` is left untouched and is not loaded.
+Profiles have signed integer
+**Layer** and **Priority** values. Existing profiles default to 0 for both.
+Until weapon rules are added, every profile matches: the highest priority
+in each layer wins, with alphabetical order breaking existing ties. The profile
+list can be filtered to winners or other profiles; choosing a winner activates it, while choosing another opens
+it for editing without activating it. **Create new profile** and **Duplicate
+current profile** create a profile without overwriting existing profiles and
+open it for editing. If no profile is active, the new profile is activated.
+New profiles are assigned an unused priority in their layer.
+The UI rejects new layer/priority conflicts; existing ties remain editable.
 The active profile is remembered in `scroll_zoom_refined\active_profile.txt`.
-F7 cycles through Default and then profiles in alphabetical order;
-configure the key in the framework's Settings section.
+F7 cycles through the winning profiles in ascending layer order. If no profile
+matches, cycling leaves the current settings unchanged. Configure the key in
+the framework's Settings section.
 Mouse 4 and Mouse 5 are also available when supported by the installed F4SE
 Menu Framework version. Mouse bindings may also activate the game's controls.
-An older custom profile named `Default` appears as `Default (profile)` to
-distinguish it from the built-in profile.
 
 The **Open Node Debugger** button opens the debugger, which scans the
 first-person scene tree returned by `player->Get3D(true)`, logs whether it
@@ -68,12 +75,11 @@ previous model FOV where still owned by this plugin. The current zoom level is
 temporary and resets when aiming ends; use **Save** to persist profile changes.
 
 The per-profile **See Through Scopes** setting defaults to on, including for
-existing profiles. When off, the plugin experimentally requests the same player
+existing profiles. When off, the plugin requests the same player
 subgraph reset used by STS-compatible side-aim scripts to prevent the scope
 model switch. Changes while aiming also request an immediate reset or, when
-enabling, experimentally send `sightedStateEnter` to the subgraph. If live
-switching does not work, release aim and aim again. This does not explicitly
-enable the vanilla scope overlay; live switching requires in-game testing.
+enabling, send `sightedStateEnter` to the subgraph. This does not explicitly
+enable the vanilla scope overlay.
 
 The current build declares support for Fallout 4 1.10.163 and 1.11.240; both
 require in-game validation after the CommonLib migration. Runtime-specific

@@ -16,7 +16,7 @@ namespace FineZoom3
 	{
 		float zoomStep{ 0.5F };
 		float minZoomRatio{ 1.0F };
-		float maxZoomRatio{ 4.0F };
+		float maxZoomRatio{ 1.0F };
 		float offsetX{ 0.0F };
 		float offsetY{ 0.0F };
 		float offsetZ{ 0.0F };
@@ -26,6 +26,8 @@ namespace FineZoom3
 		bool staticOptics{ true };
 		bool absoluteZoomLimits{ false };
 		bool seeThroughScopes{ true };
+		int layer{ 0 };
+		int priority{ 0 };
 	};
 
 	inline bool ValidSettings(const Settings& a_settings)
@@ -62,9 +64,6 @@ namespace FineZoom3
 		"zoomStep", "minZoomRatio", "maxZoomRatio", "offsetX", "offsetY", "offsetZ", "yaw", "pitch", "roll"
 	};
 
-	inline constexpr const char* kMasterProfile = "Master settings";
-	inline constexpr const char* kDefaultProfileLabel = "Default";
-
 	inline bool SameProfileName(const std::string& a_left, const std::string& a_right)
 	{
 		const auto lower = [](char c) {
@@ -77,10 +76,7 @@ namespace FineZoom3
 
 	inline std::string ProfileDisplayName(const std::string& a_name)
 	{
-		if (SameProfileName(a_name, kMasterProfile)) {
-			return kDefaultProfileLabel;
-		}
-		return SameProfileName(a_name, kDefaultProfileLabel) ? a_name + " (profile)" : a_name;
+		return a_name;
 	}
 
 	inline bool ReadSettings(std::istream& a_input, Settings& a_settings)
@@ -95,6 +91,8 @@ namespace FineZoom3
 		bool seenStaticOptics = false;
 		bool seenAbsoluteZoomLimits = false;
 		bool seenSeeThroughScopes = false;
+		bool seenLayer = false;
+		bool seenPriority = false;
 		const auto skipSpace = [&]() { a_input >> std::ws; };
 
 		skipSpace();
@@ -132,6 +130,16 @@ namespace FineZoom3
 				} else if (key == "seeThroughScopes" && !seenSeeThroughScopes) {
 					seenSeeThroughScopes = true;
 					if (!(a_input >> std::boolalpha >> loaded.seeThroughScopes)) {
+						return false;
+					}
+				} else if (key == "layer" && !seenLayer) {
+					seenLayer = true;
+					if (!(a_input >> loaded.layer)) {
+						return false;
+					}
+				} else if (key == "priority" && !seenPriority) {
+					seenPriority = true;
+					if (!(a_input >> loaded.priority)) {
 						return false;
 					}
 				} else {
@@ -175,7 +183,9 @@ namespace FineZoom3
 		}
 		a_output << "  \"staticOptics\": " << (a_settings.staticOptics ? "true" : "false") << ",\n";
 		a_output << "  \"absoluteZoomLimits\": " << (a_settings.absoluteZoomLimits ? "true" : "false") << ",\n";
-		a_output << "  \"seeThroughScopes\": " << (a_settings.seeThroughScopes ? "true" : "false") << "\n";
+		a_output << "  \"seeThroughScopes\": " << (a_settings.seeThroughScopes ? "true" : "false") << ",\n";
+		a_output << "  \"layer\": " << a_settings.layer << ",\n";
+		a_output << "  \"priority\": " << a_settings.priority << "\n";
 		a_output << "}\n";
 	}
 

@@ -1,4 +1,5 @@
 #include "Settings.h"
+#include "ProfileRules.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -12,7 +13,7 @@ namespace FineZoom3
 	namespace
 	{
 		Settings g_settings;
-		std::string g_activeProfile = kMasterProfile;
+		std::string g_activeProfile;
 #ifdef SCROLL_ZOOM_SETTINGS_TEST
 		std::filesystem::path g_testSettingsDirectory;
 #endif
@@ -48,12 +49,6 @@ namespace FineZoom3
 			return std::filesystem::path(dll).parent_path() / L"scroll_zoom_refined";
 		}
 
-		std::filesystem::path SettingsPath()
-		{
-			const auto directory = PluginDataDirectory();
-			return directory.empty() ? directory : directory / L"master_settings.json";
-		}
-
 		std::filesystem::path ProfilesDirectory()
 		{
 			const auto directory = PluginDataDirectory();
@@ -62,9 +57,6 @@ namespace FineZoom3
 
 		std::filesystem::path ProfilePath(const std::string& a_name)
 		{
-			if (SameProfileName(a_name, kMasterProfile)) {
-				return SettingsPath();
-			}
 			const auto directory = ProfilesDirectory();
 			if (directory.empty() || !ValidProfileName(a_name)) {
 				return {};
@@ -130,7 +122,7 @@ namespace FineZoom3
 	void LoadSettings()
 	{
 		g_settings = Settings{};
-		g_activeProfile = kMasterProfile;
+		g_activeProfile.clear();
 		const auto activePath = ActiveProfilePath();
 		std::error_code error;
 		const bool exists = !activePath.empty() && std::filesystem::exists(activePath, error);
@@ -140,29 +132,43 @@ namespace FineZoom3
 			std::ifstream input(activePath);
 			std::string name;
 			std::getline(input, name);
-			if (input && ValidProfileName(name) && (input >> std::ws).peek() == std::char_traits<char>::eof()) {
-				g_activeProfile = SameProfileName(name, kMasterProfile) ? kMasterProfile : name;
+			if (input && (name.empty() || ValidProfileName(name)) &&
+				(input >> std::ws).peek() == std::char_traits<char>::eof()) {
+				g_activeProfile = name;
 			} else {
-				logger::error("Invalid or unreadable active profile file '{}'; using master settings", activePath.string());
+				logger::error("Invalid or unreadable active profile file '{}'; selecting an available profile", activePath.string());
 			}
 		}
 
 		Settings loaded;
-		if (!LoadProfile(g_activeProfile, loaded)) {
-			logger::error("Cannot load active profile '{}'; trying master settings", g_activeProfile);
-			g_activeProfile = kMasterProfile;
-			if (!LoadProfile(g_activeProfile, loaded)) {
-				logger::error("Cannot load master settings; using defaults");
+		if (!g_activeProfile.empty()) {
+			if (LoadProfile(g_activeProfile, loaded)) {
+				g_settings = loaded;
+				logger::info("Loaded profile '{}'", g_activeProfile);
 				return;
 			}
+			logger::warn("Cannot load active profile '{}'; selecting an available profile", g_activeProfile);
+			g_activeProfile.clear();
 		}
-		g_settings = loaded;
-		logger::info("Loaded profile '{}'", g_activeProfile);
+		std::vector<ProfileCandidate> candidates;
+		for (const auto& name : ListProfiles()) {
+			if (!LoadProfile(name, loaded)) {
+				logger::error("Cannot select a profile because '{}' is unreadable; using unsaved defaults", name);
+				return;
+			}
+			candidates.push_back({ name, { loaded.layer, loaded.priority, {} } });
+		}
+		const auto winners = WinningProfileLayers(candidates, {});
+		if (!winners.empty() && LoadProfile(winners.front().name, loaded)) {
+			g_activeProfile = winners.front().name;
+			g_settings = loaded;
+			logger::info("Loaded profile '{}'", g_activeProfile);
+		}
 	}
 
 	std::vector<std::string> ListProfiles()
 	{
-		std::vector<std::string> names{ kMasterProfile };
+		std::vector<std::string> names;
 		const auto directory = ProfilesDirectory();
 		if (directory.empty()) {
 			return names;
@@ -190,14 +196,14 @@ namespace FineZoom3
 				ascii = ascii && c < 128;
 				name.push_back(static_cast<char>(c));
 			}
-			if (ascii && ValidProfileName(name) && !SameProfileName(name, kMasterProfile)) {
+			if (ascii && ValidProfileName(name)) {
 				names.push_back(std::move(name));
 			}
 		}
 		if (error) {
 			logger::error("Cannot finish listing profiles in '{}': {}", directory.string(), error.message());
 		}
-		std::sort(names.begin() + 1, names.end());
+		std::sort(names.begin(), names.end());
 		return names;
 	}
 
@@ -206,18 +212,6 @@ namespace FineZoom3
 		const auto path = ProfilePath(a_name);
 		if (path.empty()) {
 			return false;
-		}
-		if (SameProfileName(a_name, kMasterProfile)) {
-			std::error_code error;
-			const bool exists = std::filesystem::exists(path, error);
-			if (error) {
-				logger::error("Cannot check master settings '{}': {}", path.string(), error.message());
-				return false;
-			}
-			if (!exists) {
-				a_settings = Settings{};
-				return true;
-			}
 		}
 		std::ifstream input(path);
 		if (!ReadSettings(input, a_settings)) {
@@ -234,19 +228,11 @@ namespace FineZoom3
 
 	bool CreateProfile(const std::string& a_name, const Settings& a_settings)
 	{
-		if (SameProfileName(a_name, kMasterProfile) || SameProfileName(a_name, kDefaultProfileLabel)) {
-			logger::error("Cannot create a profile with a reserved name '{}'", a_name);
-			return false;
-		}
 		return WriteSettingsFile(ProfilePath(a_name), a_settings, false);
 	}
 
 	bool DeleteProfile(const std::string& a_name)
 	{
-		if (SameProfileName(a_name, kMasterProfile)) {
-			logger::error("Cannot delete the master settings profile");
-			return false;
-		}
 		const auto path = ProfilePath(a_name);
 		std::error_code error;
 		const bool removed = !path.empty() && std::filesystem::remove(path, error);
@@ -259,15 +245,14 @@ namespace FineZoom3
 
 	bool ActivateProfile(const std::string& a_name, const Settings& a_settings)
 	{
-		if (!ValidProfileName(a_name) || !ValidSettings(a_settings)) {
+		if ((!a_name.empty() && !ValidProfileName(a_name)) || !ValidSettings(a_settings)) {
 			logger::error("Cannot activate invalid profile '{}'", a_name);
 			return false;
 		}
-		const auto name = SameProfileName(a_name, kMasterProfile) ? std::string{ kMasterProfile } : a_name;
-		if (!WriteFile(ActiveProfilePath(), [&](std::ostream& output) { output << name << '\n'; })) {
+		if (!WriteFile(ActiveProfilePath(), [&](std::ostream& output) { output << a_name << '\n'; })) {
 			return false;
 		}
-		g_activeProfile = name;
+		g_activeProfile = a_name;
 		g_settings = a_settings;
 		return true;
 	}

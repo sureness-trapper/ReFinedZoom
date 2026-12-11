@@ -1,0 +1,104 @@
+#pragma once
+
+#include "Settings.h"
+
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace FineZoom3
+{
+	struct ProfileForm
+	{
+		std::string plugin;
+		std::uint32_t localId{ 0 };
+	};
+
+	inline bool SameProfileForm(const ProfileForm& a_left, const ProfileForm& a_right)
+	{
+		return a_left.localId == a_right.localId && SameProfileName(a_left.plugin, a_right.plugin);
+	}
+
+	struct ProfileWeaponRule
+	{
+		ProfileForm weapon;
+		std::vector<ProfileForm> attachments;
+	};
+
+	struct ProfileRules
+	{
+		std::int32_t layer{ 0 };
+		std::int32_t priority{ 0 };
+		std::vector<ProfileWeaponRule> weapons;
+	};
+
+	struct WeaponForProfile
+	{
+		ProfileForm weapon;
+		std::vector<ProfileForm> attachments;
+	};
+
+	struct ProfileCandidate
+	{
+		std::string name;
+		ProfileRules rules;
+	};
+
+	inline bool MatchesProfileRules(const ProfileRules& a_rules, const WeaponForProfile& a_weapon)
+	{
+		if (a_rules.weapons.empty()) {
+			return true;
+		}
+		return std::any_of(a_rules.weapons.begin(), a_rules.weapons.end(), [&](const auto& rule) {
+			return SameProfileForm(rule.weapon, a_weapon.weapon) &&
+				std::all_of(rule.attachments.begin(), rule.attachments.end(), [&](const auto& required) {
+					return std::any_of(a_weapon.attachments.begin(), a_weapon.attachments.end(),
+						[&](const auto& attached) { return SameProfileForm(required, attached); });
+				});
+		});
+	}
+
+	inline std::vector<ProfileCandidate> WinningProfileLayers(
+		const std::vector<ProfileCandidate>& a_profiles, const WeaponForProfile& a_weapon)
+	{
+		std::vector<ProfileCandidate> winners;
+		for (const auto& candidate : a_profiles) {
+			if (!MatchesProfileRules(candidate.rules, a_weapon)) {
+				continue;
+			}
+			const auto found = std::find_if(winners.begin(), winners.end(), [&](const auto& winner) {
+				return winner.rules.layer == candidate.rules.layer;
+			});
+			if (found == winners.end()) {
+				winners.push_back(candidate);
+			} else if (candidate.rules.priority > found->rules.priority ||
+				(candidate.rules.priority == found->rules.priority &&
+					std::lexicographical_compare(candidate.name.begin(), candidate.name.end(),
+						found->name.begin(), found->name.end(), [](char a, char b) {
+							const auto lower = [](char c) {
+								return c >= 'A' && c <= 'Z' ? static_cast<char>(c + ('a' - 'A')) : c;
+							};
+							return lower(a) < lower(b);
+						}))) {
+				*found = candidate;
+			}
+		}
+		std::sort(winners.begin(), winners.end(), [](const auto& a, const auto& b) {
+			return a.rules.layer < b.rules.layer;
+		});
+		return winners;
+	}
+
+	inline std::string NextWinningProfile(const std::vector<ProfileCandidate>& a_winners, const std::string& a_active)
+	{
+		if (a_winners.empty()) {
+			return {};
+		}
+		const auto found = std::find_if(a_winners.begin(), a_winners.end(), [&](const auto& candidate) {
+			return SameProfileName(candidate.name, a_active);
+		});
+		return (found == a_winners.end() || found + 1 == a_winners.end()) ?
+			a_winners.front().name : (found + 1)->name;
+	}
+}

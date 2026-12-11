@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "RuntimeAccess.h"
+#include "ProfileRules.h"
 #include "Settings.h"
 #include "ZoomController.h"
 #include "third_party/F4SEMenuFramework.h"
@@ -102,9 +103,12 @@ namespace FineZoom3::PluginUI
 		Settings g_pendingUiSettings;
 		bool g_hasPendingUiSettings{ false };
 		std::vector<std::string> g_uiProfiles;
+		std::vector<std::string> g_uiWinners;
 		std::string g_uiActiveProfile;
+		std::string g_uiRunningProfile;
 		std::uint64_t g_uiProfileGeneration{ 0 };
 		std::uint64_t g_profileGeneration{ 0 };
+		std::string g_editProfile;
 		constexpr const char* kProfileHotkeyId = "ScrollZoomReFined.NextProfile";
 		MENU_WINDOW g_window{ nullptr };
 		MENU_WINDOW g_settingsWindow{ nullptr };
@@ -647,15 +651,27 @@ namespace FineZoom3::PluginUI
 			return true;
 		}
 
-		void PublishProfiles(bool a_settingsChanged = false)
+		bool ReadLayerCandidates(std::vector<ProfileCandidate>& a_candidates);
+
+		void PublishProfiles(bool a_settingsChanged = false, const Settings* a_editorSettings = nullptr)
 		{
 			auto profiles = ListProfiles();
+			std::vector<ProfileCandidate> candidates;
+			std::vector<std::string> winnerNames;
+			if (ReadLayerCandidates(candidates)) {
+				const auto winners = WinningProfileLayers(candidates, {});
+				for (const auto& winner : winners) {
+					winnerNames.push_back(winner.name);
+				}
+			}
 			std::lock_guard lock{ g_uiMutex };
 			g_uiProfiles = std::move(profiles);
-			g_uiActiveProfile = GetActiveProfile();
+			g_uiWinners = std::move(winnerNames);
+			g_uiActiveProfile = g_editProfile.empty() ? GetActiveProfile() : g_editProfile;
+			g_uiRunningProfile = GetActiveProfile();
 			g_uiProfileGeneration = g_profileGeneration;
 			if (a_settingsChanged) {
-				g_pendingUiSettings = GetSettings();
+				g_pendingUiSettings = a_editorSettings ? *a_editorSettings : GetSettings();
 				g_hasPendingUiSettings = true;
 			}
 		}
@@ -664,6 +680,7 @@ namespace FineZoom3::PluginUI
 		{
 			std::string name;
 			std::uint64_t generation;
+			bool active;
 		};
 
 		UiProfile SyncUiSettings()
@@ -673,7 +690,8 @@ namespace FineZoom3::PluginUI
 				g_uiSettings = g_pendingUiSettings;
 				g_hasPendingUiSettings = false;
 			}
-			return { g_uiActiveProfile, g_uiProfileGeneration };
+			return { g_uiActiveProfile, g_uiProfileGeneration,
+				SameProfileName(g_uiActiveProfile, g_uiRunningProfile) };
 		}
 
 		bool ActivateLoadedProfile(const std::string& a_name, const Settings& a_settings)
@@ -687,11 +705,60 @@ namespace FineZoom3::PluginUI
 				return false;
 			}
 			++g_profileGeneration;
+			g_editProfile = a_name;
 			RefreshZoomSettings();
 			RefreshModelFov();
 			g_rotationNeedsApply = true;
 			PublishProfiles(true);
 			return true;
+		}
+
+		bool ReadLayerCandidates(std::vector<ProfileCandidate>& a_candidates)
+		{
+			for (const auto& name : ListProfiles()) {
+				Settings settings;
+				if (SameProfileName(name, GetActiveProfile())) {
+					settings = GetSettings();
+				} else if (!LoadProfile(name, settings)) {
+					SetStatus("Could not read profile '" + ProfileDisplayName(name) + "'. Check the log.");
+					return false;
+				}
+				a_candidates.push_back({ name, { settings.layer, settings.priority, {} } });
+			}
+			return true;
+		}
+
+		bool HasPriorityConflict(const std::string& a_name, const Settings& a_settings)
+		{
+			for (const auto& name : ListProfiles()) {
+				if (SameProfileName(name, a_name)) {
+					continue;
+				}
+				Settings other;
+				if (!LoadProfile(name, other)) {
+					logger::error("Cannot check priority against profile '{}'", name);
+					return true;
+				}
+				if (other.layer == a_settings.layer && other.priority == a_settings.priority) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		void EditProfileByName(const std::string& a_name)
+		{
+			Settings loaded;
+			if (SameProfileName(a_name, GetActiveProfile())) {
+				loaded = GetSettings();
+			} else if (!LoadProfile(a_name, loaded)) {
+				SetStatus("Could not load profile for editing. Check the log.");
+				return;
+			}
+			++g_profileGeneration;
+			g_editProfile = a_name;
+			PublishProfiles(true, &loaded);
+			SetStatus("Editing profile. Use Save to keep changes.");
 		}
 
 		bool LoadProfileByName(const std::string& a_name)
@@ -710,18 +777,20 @@ namespace FineZoom3::PluginUI
 
 		void CycleProfile()
 		{
-			const auto profiles = ListProfiles();
-			if (profiles.empty()) {
-				SetStatus("No profiles saved yet.");
+			std::vector<ProfileCandidate> profiles;
+			if (!ReadLayerCandidates(profiles)) {
 				return;
 			}
-			const auto found = std::find(profiles.begin(), profiles.end(), GetActiveProfile());
-			const auto next = found == profiles.end() || found + 1 == profiles.end() ? profiles.begin() : found + 1;
-			if (SameProfileName(*next, GetActiveProfile())) {
+			const auto winners = WinningProfileLayers(profiles, {});
+			const auto next = NextWinningProfile(winners, GetActiveProfile());
+			if (next.empty()) {
+				return;
+			}
+			if (SameProfileName(next, GetActiveProfile())) {
 				SetStatus("No other profile to switch to.");
 				return;
 			}
-			LoadProfileByName(*next);
+			LoadProfileByName(next);
 		}
 
 		void RunCommand(const Command& a_command)
@@ -754,14 +823,37 @@ namespace FineZoom3::PluginUI
 				break;
 			case CommandType::kSettings:
 				if (a_command.sourceGeneration == g_profileGeneration &&
-					SameProfileName(a_command.sourceProfile, GetActiveProfile())) {
-					ApplySettings(a_command.settings);
+					SameProfileName(a_command.sourceProfile, g_editProfile)) {
+					if (SameProfileName(g_editProfile, GetActiveProfile())) {
+						Settings applied = a_command.settings;
+						applied.layer = GetSettings().layer;
+						applied.priority = GetSettings().priority;
+						ApplySettings(applied);
+					}
 				} else {
 					SetStatus("Profile changed before the edit was applied; edit the active profile again.");
 				}
 				break;
 			case CommandType::kLoadProfile:
-				LoadProfileByName(a_command.name);
+				{
+					std::vector<ProfileCandidate> profiles;
+					if (!ReadLayerCandidates(profiles)) {
+						break;
+					}
+					const auto winners = WinningProfileLayers(profiles, {});
+					const auto selected = std::find_if(winners.begin(), winners.end(), [&](const auto& candidate) {
+						return SameProfileName(candidate.name, a_command.name);
+					});
+					if (selected != winners.end()) {
+						if (SameProfileName(a_command.name, GetActiveProfile())) {
+							EditProfileByName(a_command.name);
+						} else {
+							LoadProfileByName(a_command.name);
+						}
+					} else {
+						EditProfileByName(a_command.name);
+					}
+				}
 				break;
 			case CommandType::kCycleProfile:
 				CycleProfile();
@@ -769,54 +861,107 @@ namespace FineZoom3::PluginUI
 			case CommandType::kCreateProfile:
 			case CommandType::kDuplicateProfile: {
 				const bool duplicate = a_command.type == CommandType::kDuplicateProfile;
-				const Settings newSettings = duplicate ? a_command.settings : Settings{};
+				Settings newSettings = duplicate ? a_command.settings : Settings{};
 				if (!ValidProfileName(a_command.name)) {
 					SetStatus("Profile names may use letters, digits, spaces, '-' and '_' (up to 64 characters).");
 				} else if (duplicate && (a_command.sourceGeneration != g_profileGeneration ||
-							   !SameProfileName(a_command.sourceProfile, GetActiveProfile()))) {
+							   !SameProfileName(a_command.sourceProfile, g_editProfile))) {
 					SetStatus("Profile changed before duplication; try again.");
-				} else if (!ValidSettings(newSettings) || !CanApplyZoomSettings(newSettings)) {
+				} else if (!ValidSettings(newSettings)) {
 					SetStatus("Settings are invalid for the current weapon; profile was not created.");
-				} else if (CreateProfile(a_command.name, newSettings)) {
-					if (ActivateLoadedProfile(a_command.name, newSettings)) {
-						SetStatus("Created and loaded profile '" + a_command.name + "'.");
-					} else {
-						SetStatus("Profile was created, but could not be activated. Check the log.");
-					}
-					PublishProfiles();
 				} else {
-					SetStatus("Could not create profile '" + a_command.name + "'. Use a unique name and check the log.");
+					std::vector<ProfileCandidate> profiles;
+					if (!ReadLayerCandidates(profiles)) {
+						break;
+					}
+					const auto conflicts = [&]() {
+						return std::any_of(profiles.begin(), profiles.end(), [&](const auto& candidate) {
+							return candidate.rules.layer == newSettings.layer &&
+								candidate.rules.priority == newSettings.priority;
+						});
+					};
+					while (conflicts() &&
+						newSettings.priority > std::numeric_limits<int>::min()) {
+						--newSettings.priority;
+					}
+					if (conflicts()) {
+						SetStatus("Could not assign a unique priority.");
+					} else if (CreateProfile(a_command.name, newSettings)) {
+						if (GetActiveProfile().empty()) {
+							if (!ActivateLoadedProfile(a_command.name, newSettings)) {
+								SetStatus("Profile was created, but could not be activated. Check the log.");
+								PublishProfiles();
+								break;
+							}
+						} else {
+							EditProfileByName(a_command.name);
+						}
+						SetStatus("Created profile '" + a_command.name + "'.");
+						PublishProfiles();
+					} else {
+						SetStatus("Could not create profile '" + a_command.name + "'. Use a unique name and check the log.");
+					}
 				}
 				break;
 			}
 			case CommandType::kSaveProfile:
+			{
+				Settings savedSettings;
 				if (a_command.sourceGeneration != g_profileGeneration ||
-					!SameProfileName(a_command.sourceProfile, GetActiveProfile())) {
+					!SameProfileName(a_command.sourceProfile, g_editProfile)) {
 					SetStatus("Profile changed before saving; try again.");
-				} else if (!ValidSettings(a_command.settings) || !CanApplyZoomSettings(a_command.settings)) {
+				} else if (!ValidSettings(a_command.settings) ||
+					(SameProfileName(a_command.name, GetActiveProfile()) && !CanApplyZoomSettings(a_command.settings))) {
 					SetStatus("Settings are invalid for the current weapon; profile was not saved.");
+				} else if (!LoadProfile(a_command.name, savedSettings)) {
+					SetStatus("Could not read profile before saving. Check the log.");
+				} else if ((savedSettings.layer != a_command.settings.layer ||
+						savedSettings.priority != a_command.settings.priority) &&
+					HasPriorityConflict(a_command.name, a_command.settings)) {
+					SetStatus("Another profile has this layer and priority, or could not be read.");
 				} else if (SaveProfile(a_command.name, a_command.settings)) {
+					if (SameProfileName(a_command.name, GetActiveProfile())) {
+						ApplySettings(a_command.settings);
+					}
+					PublishProfiles();
 					SetStatus("Saved profile '" + ProfileDisplayName(a_command.name) + "'.");
 				} else {
 					SetStatus("Could not save profile '" + ProfileDisplayName(a_command.name) + "'. Check the log.");
 				}
 				break;
-			case CommandType::kDeleteProfile:
-				if (SameProfileName(a_command.name, kMasterProfile)) {
-					SetStatus("Default cannot be deleted.");
-					break;
-				}
-				if (SameProfileName(a_command.name, GetActiveProfile()) && !LoadProfileByName(kMasterProfile)) {
-					SetStatus("Could not switch to Default; profile was not deleted. Check the log.");
-					break;
+			}
+			case CommandType::kDeleteProfile: {
+				bool switchedFromDeleted = false;
+				if (SameProfileName(a_command.name, GetActiveProfile())) {
+					std::vector<ProfileCandidate> profiles;
+					if (!ReadLayerCandidates(profiles)) {
+						break;
+					}
+					profiles.erase(std::remove_if(profiles.begin(), profiles.end(), [&](const auto& candidate) {
+						return SameProfileName(candidate.name, a_command.name);
+					}), profiles.end());
+					const auto winners = WinningProfileLayers(profiles, {});
+					const bool switched = winners.empty() ?
+						ActivateLoadedProfile({}, Settings{}) : LoadProfileByName(winners.front().name);
+					if (!switched) {
+						SetStatus("Could not switch profiles; profile was not deleted. Check the log.");
+						break;
+					}
+					switchedFromDeleted = true;
 				}
 				if (DeleteProfile(a_command.name)) {
+					if (SameProfileName(g_editProfile, a_command.name)) {
+						EditProfileByName(GetActiveProfile());
+					}
 					SetStatus("Deleted profile '" + a_command.name + "'.");
 				} else {
-					SetStatus("Could not delete profile '" + a_command.name + "'.");
+					SetStatus(switchedFromDeleted ?
+						"Could not delete profile; the active profile was changed. Check the log." :
+						"Could not delete profile '" + a_command.name + "'. Check the log.");
 				}
 				PublishProfiles();
 				break;
+			}
 			}
 		}
 
@@ -885,15 +1030,18 @@ namespace FineZoom3::PluginUI
 			ImGuiMCP::EndChild();
 		}
 
-		void RenderProfiles(const UiProfile& a_active)
+		bool RenderProfiles(const UiProfile& a_active)
 		{
 			static char nameBuffer[65]{};
 			static std::string suggestedName;
+			static int filter = 0;
 
 			std::vector<std::string> profiles;
+			std::vector<std::string> winners;
 			{
 				std::lock_guard lock{ g_uiMutex };
 				profiles = g_uiProfiles;
+				winners = g_uiWinners;
 			}
 
 			const auto nextName = NextProfileName(profiles);
@@ -902,30 +1050,46 @@ namespace FineZoom3::PluginUI
 				suggestedName = nextName;
 			}
 
-			const auto activeLabel = ProfileDisplayName(a_active.name);
-			if (ImGuiMCP::BeginCombo("Profile##ProfileList", activeLabel.c_str(), 0)) {
-				for (const auto& profile : profiles) {
-					const auto label = ProfileDisplayName(profile);
-					if (ImGuiMCP::Selectable(label.c_str(), profile == a_active.name, 0, ImGuiMCP::ImVec2{ 0.0F, 0.0F }) &&
-						!SameProfileName(profile, a_active.name)) {
-						QueueCommand({ CommandType::kLoadProfile, -1, {}, {}, profile });
+			const char* filterNames[] = { "All profiles", "Layer winners", "Other profiles" };
+			if (ImGuiMCP::BeginCombo("Filter##ProfileFilter", filterNames[filter], 0)) {
+				for (int i = 0; i < 3; ++i) {
+					if (ImGuiMCP::Selectable(filterNames[i], filter == i)) {
+						filter = i;
 					}
 				}
 				ImGuiMCP::EndCombo();
 			}
-			ImGuiMCP::BeginDisabled(SameProfileName(a_active.name, kMasterProfile));
+			if (ImGuiMCP::BeginListBox("##ProfileList", ImGuiMCP::ImVec2{ -1.0F, 250.0F })) {
+				for (const auto& profile : profiles) {
+					const bool winner = std::any_of(winners.begin(), winners.end(), [&](const auto& name) {
+						return SameProfileName(profile, name);
+					});
+					if ((filter == 1 && !winner) || (filter == 2 && winner)) {
+						continue;
+					}
+					const auto label = ProfileDisplayName(profile);
+					if (ImGuiMCP::Selectable(label.c_str(), profile == a_active.name, 0, ImGuiMCP::ImVec2{ 0.0F, 0.0F }) &&
+						(!SameProfileName(profile, a_active.name) || !a_active.active)) {
+						QueueCommand({ CommandType::kLoadProfile, -1, {}, {}, profile });
+					}
+				}
+				ImGuiMCP::EndListBox();
+			}
+			ImGuiMCP::BeginDisabled(a_active.name.empty());
 			if (ImGuiMCP::Button("Delete") && !a_active.name.empty()) {
 				QueueCommand({ CommandType::kDeleteProfile, -1, {}, {}, a_active.name });
 			}
 			ImGuiMCP::EndDisabled();
 			ImGuiMCP::SameLine();
-			if (ImGuiMCP::Button("Save") && !a_active.name.empty()) {
+			ImGuiMCP::BeginDisabled(a_active.name.empty());
+			if (ImGuiMCP::Button("Save")) {
 				if (ValidSettings(g_uiSettings)) {
 					QueueCommand({ CommandType::kSaveProfile, -1, {}, g_uiSettings, a_active.name, a_active.name, a_active.generation });
 				} else {
 					SetStatus("Invalid settings; profile was not saved.");
 				}
 			}
+			ImGuiMCP::EndDisabled();
 			ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
 			if (ImGuiMCP::Button("Create new profile")) {
 				QueueCommand({ CommandType::kCreateProfile, -1, {}, {}, nameBuffer });
@@ -938,71 +1102,94 @@ namespace FineZoom3::PluginUI
 					SetStatus("Invalid settings; profile was not duplicated.");
 				}
 			}
-			ImGuiMCP::TextWrapped("Changes are not saved automatically. Save before switching profiles.");
+			if (a_active.name.empty()) {
+				ImGuiMCP::TextWrapped("No profile selected; changes are temporary.");
+			} else {
+				ImGuiMCP::TextWrapped("Changes are not saved automatically. Save before switching profiles.");
+			}
+			if (!a_active.active) {
+				ImGuiMCP::TextWrapped("Editing only; this profile is not active.");
+			}
+			ImGuiMCP::TextWrapped("Selecting a layer winner activates it; other profiles open for editing only.");
+			ImGuiMCP::BeginDisabled(a_active.name.empty());
+			bool changed = ImGuiMCP::InputInt("Layer", &g_uiSettings.layer);
+			changed |= ImGuiMCP::InputInt("Priority", &g_uiSettings.priority);
+			ImGuiMCP::EndDisabled();
+			ImGuiMCP::TextWrapped("Highest priority wins each layer. Save changes to update cycling.");
 			ImGuiMCP::Separator();
+			return changed;
 		}
 
 		void __stdcall RenderSettings()
 		{
 			const auto active = SyncUiSettings();
-			RenderProfiles(active);
+			ImGuiMCP::ImVec2 available;
+			ImGuiMCP::GetContentRegionAvail(&available);
 			bool changed = false;
-			changed |= ImGuiMCP::Checkbox("Static optics", &g_uiSettings.staticOptics);
-			changed |= ImGuiMCP::Checkbox("See Through Scopes", &g_uiSettings.seeThroughScopes);
-			ImGuiMCP::TextWrapped("Live STS switching is experimental; re-aim if it does not take effect.");
-			changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
-			changed |= ImGuiMCP::Checkbox("Absolute zoom limits", &g_uiSettings.absoluteZoomLimits);
-			changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
-				&g_uiSettings.minZoomRatio, 0.1F, 1.0F, "%.3f");
-			changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Maximum zoom multiplier" : "Maximum zoom ratio",
-				&g_uiSettings.maxZoomRatio, 0.1F, 1.0F, "%.3f");
-			ImGuiMCP::TextWrapped(g_uiSettings.absoluteZoomLimits ?
-				"Limits are absolute weapon zoom multipliers." :
-				"Zoom ratios are relative to the weapon's original multiplier.");
-			ImGuiMCP::Separator();
-			changed |= ImGuiMCP::InputFloat("Camera offset X", &g_uiSettings.offsetX, 0.1F, 1.0F, "%.3f");
-			changed |= ImGuiMCP::InputFloat("Camera offset Y", &g_uiSettings.offsetY, 0.1F, 1.0F, "%.3f");
-			changed |= ImGuiMCP::InputFloat("Camera offset Z", &g_uiSettings.offsetZ, 0.1F, 1.0F, "%.3f");
-			ImGuiMCP::TextWrapped("Offsets are added to the weapon's original camera offset while aiming.");
-			ImGuiMCP::Separator();
-			changed |= ImGuiMCP::InputFloat("Yaw", &g_uiSettings.yaw, 1.0F, 10.0F, "%.1f");
-			changed |= ImGuiMCP::InputFloat("Pitch", &g_uiSettings.pitch, 1.0F, 10.0F, "%.1f");
-			changed |= ImGuiMCP::InputFloat("Roll", &g_uiSettings.roll, 1.0F, 10.0F, "%.1f");
+			if (ImGuiMCP::BeginChild("##ProfilesPanel", ImGuiMCP::ImVec2{ available.x * 0.5F, 0.0F }, 0, 0)) {
+				changed = RenderProfiles(active);
+			}
+			ImGuiMCP::EndChild();
+			ImGuiMCP::SameLine();
+			const bool showSettings = ImGuiMCP::BeginChild("##SettingsPanel", ImGuiMCP::ImVec2{ 0.0F, 0.0F }, 0, 0);
+			if (showSettings) {
+				changed |= ImGuiMCP::Checkbox("Static optics", &g_uiSettings.staticOptics);
+				changed |= ImGuiMCP::Checkbox("See Through Scopes", &g_uiSettings.seeThroughScopes);
+				changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
+				changed |= ImGuiMCP::Checkbox("Absolute zoom limits", &g_uiSettings.absoluteZoomLimits);
+				changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
+					&g_uiSettings.minZoomRatio, 0.1F, 1.0F, "%.3f");
+				changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Maximum zoom multiplier" : "Maximum zoom ratio",
+					&g_uiSettings.maxZoomRatio, 0.1F, 1.0F, "%.3f");
+				ImGuiMCP::TextWrapped(g_uiSettings.absoluteZoomLimits ?
+					"Limits are absolute weapon zoom multipliers." :
+					"Zoom ratios are relative to the weapon's original multiplier.");
+				ImGuiMCP::Separator();
+				changed |= ImGuiMCP::InputFloat("Camera offset X", &g_uiSettings.offsetX, 0.1F, 1.0F, "%.3f");
+				changed |= ImGuiMCP::InputFloat("Camera offset Y", &g_uiSettings.offsetY, 0.1F, 1.0F, "%.3f");
+				changed |= ImGuiMCP::InputFloat("Camera offset Z", &g_uiSettings.offsetZ, 0.1F, 1.0F, "%.3f");
+				ImGuiMCP::TextWrapped("Offsets are added to the weapon's original camera offset while aiming.");
+				ImGuiMCP::Separator();
+				changed |= ImGuiMCP::InputFloat("Yaw", &g_uiSettings.yaw, 1.0F, 10.0F, "%.1f");
+				changed |= ImGuiMCP::InputFloat("Pitch", &g_uiSettings.pitch, 1.0F, 10.0F, "%.1f");
+				changed |= ImGuiMCP::InputFloat("Roll", &g_uiSettings.roll, 1.0F, 10.0F, "%.1f");
+				if (!ValidSettings(g_uiSettings)) {
+					ImGuiMCP::TextWrapped("Step and zoom limits must be positive, maximum must be at least minimum, and angles must be between -180 and 180.");
+				}
+				std::string status;
+				{
+					std::lock_guard lock{ g_uiMutex };
+					status = g_uiStatus;
+				}
+				if (!status.empty()) {
+					ImGuiMCP::TextWrapped("%s", status.c_str());
+				}
+				if (ImGuiMCP::Button("Open Node Debugger") && g_window) {
+					if (g_settingsWindow) {
+						g_settingsWindow->IsOpen = false;
+					}
+					g_window->IsOpen = true;
+					QueueCommand({ CommandType::kScan });
+				}
+				if (g_settingsWindow && g_settingsWindow->IsOpen.load()) {
+					ImGuiMCP::SameLine();
+					if (ImGuiMCP::Button("Close")) {
+						g_settingsWindow->IsOpen = false;
+						ScheduleGameTask();
+					}
+				}
+			}
+			ImGuiMCP::EndChild();
 			if (changed && ValidSettings(g_uiSettings)) {
 				QueueCommand({ CommandType::kSettings, -1, {}, g_uiSettings, {}, active.name, active.generation });
-			}
-			if (!ValidSettings(g_uiSettings)) {
-				ImGuiMCP::TextWrapped("Step and zoom limits must be positive, maximum must be at least minimum, and angles must be between -180 and 180.");
-			}
-			std::string status;
-			{
-				std::lock_guard lock{ g_uiMutex };
-				status = g_uiStatus;
-			}
-			if (!status.empty()) {
-				ImGuiMCP::TextWrapped("%s", status.c_str());
-			}
-			if (ImGuiMCP::Button("Open Node Debugger") && g_window) {
-				if (g_settingsWindow) {
-					g_settingsWindow->IsOpen = false;
-				}
-				g_window->IsOpen = true;
-				QueueCommand({ CommandType::kScan });
-			}
-			if (g_settingsWindow && g_settingsWindow->IsOpen.load()) {
-				ImGuiMCP::SameLine();
-				if (ImGuiMCP::Button("Close")) {
-					g_settingsWindow->IsOpen = false;
-					ScheduleGameTask();
-				}
 			}
 		}
 
 		void __stdcall RenderSettingsWindow()
 		{
-			ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 500.0F, 600.0F }, ImGuiMCP::ImGuiCond_FirstUseEver);
+			ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 1100.0F, 937.5F }, ImGuiMCP::ImGuiCond_FirstUseEver);
 			bool open = true;
-			if (ImGuiMCP::Begin("Scroll Zoom ReFined Settings##ScrollZoomSettings", &open, 0)) {
+			if (ImGuiMCP::Begin("Scroll Zoom ReFined Settings##ScrollZoomSettingsV4", &open, 0)) {
 				RenderSettings();
 			}
 			ImGuiMCP::End();
@@ -1125,6 +1312,7 @@ namespace FineZoom3::PluginUI
 		}
 
 		F4SEMenuFramework::SetSection("Scroll Zoom ReFined");
+		g_editProfile = GetActiveProfile();
 		g_uiSettings = GetSettings();
 		F4SEMenuFramework::AddSectionItem("Settings", RenderSettingsSection);
 		F4SEMenuFramework::AddSectionItem("Node Debugger", RenderContent);
