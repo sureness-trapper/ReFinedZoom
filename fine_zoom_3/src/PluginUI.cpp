@@ -1461,10 +1461,16 @@ namespace FineZoom3::PluginUI
 				changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
 				changed |= ImGuiMCP::Checkbox("Remember zoom level", &g_uiSettings.rememberZoomLevel);
 				changed |= ImGuiMCP::Checkbox("Absolute zoom limits", &g_uiSettings.absoluteZoomLimits);
-				changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
-					&g_uiSettings.minZoomRatio, 0.1F, 1.0F, "%.3f");
-				changed |= ImGuiMCP::InputFloat(g_uiSettings.absoluteZoomLimits ? "Maximum zoom multiplier" : "Maximum zoom ratio",
-					&g_uiSettings.maxZoomRatio, 0.1F, 1.0F, "%.3f");
+				const bool minimumChanged = ImGuiMCP::InputFloat(
+					g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
+					&g_uiSettings.minZoomRatio, 0.1F, 1.0F, kZoomLimitFormat);
+				const bool maximumChanged = ImGuiMCP::InputFloat(
+					g_uiSettings.absoluteZoomLimits ? "Maximum zoom multiplier" : "Maximum zoom ratio",
+					&g_uiSettings.maxZoomRatio, 0.1F, 1.0F, kZoomLimitFormat);
+				if (minimumChanged || maximumChanged) {
+					NormalizeEditedZoomLimits(g_uiSettings.minZoomRatio, g_uiSettings.maxZoomRatio, minimumChanged);
+					changed = true;
+				}
 				ImGuiMCP::TextWrapped(g_uiSettings.absoluteZoomLimits ?
 					"Limits are absolute weapon zoom multipliers." :
 					"Zoom ratios are relative to the weapon's original multiplier.");

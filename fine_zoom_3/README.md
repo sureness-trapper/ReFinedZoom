@@ -14,8 +14,9 @@ zoom limits (both default to 1), and X/Y/Z camera offsets added to that weapon's
 original offsets while aiming. By default, limits are ratios relative to each
 weapon's original multiplier. Enable **Absolute zoom limits** to use them as
 direct zoom multipliers instead. Switching modes retains the entered numbers
-and may immediately clamp the current zoom. The mode is saved per profile;
-existing profiles retain their saved limits and default to relative limits. For compatibility, the JSON
+and may immediately clamp the current zoom. Equal minimum and maximum values
+lock the zoom at that value. The mode is saved per profile; existing profiles
+retain their saved limits and default to relative limits. For compatibility, the JSON
 fields remain named `minZoomRatio` and `maxZoomRatio` in both modes.
 Offsets default to zero and are restored on aim end when still owned by the
 plugin. On aim-in and aim-out, offsets and model rotation transition between

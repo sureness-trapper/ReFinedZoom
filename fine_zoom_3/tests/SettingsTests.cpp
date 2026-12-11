@@ -1,5 +1,6 @@
 #include "../src/Settings.h"
 #include "../src/ProfileRules.h"
+#include "../src/PluginUI.h"
 #include "../src/ZoomController.h"
 
 #include <filesystem>
@@ -227,6 +228,32 @@ int main()
 	FineZoom3::Settings settings;
 	float minimum = 0.0F;
 	float maximum = 0.0F;
+	Settings equalLimits;
+	equalLimits.minZoomRatio = std::nextafter(1.3F, 2.0F);
+	equalLimits.maxZoomRatio = 1.3F;
+	PluginUI::NormalizeEditedZoomLimits(equalLimits.minZoomRatio, equalLimits.maxZoomRatio, true);
+	if (equalLimits.minZoomRatio != 1.3F || !ValidSettings(equalLimits) ||
+		!CalculateZoomBounds(2.0F, equalLimits, minimum, maximum) || minimum != maximum) {
+		return 87;
+	}
+	equalLimits.maxZoomRatio = std::nextafter(1.3F, 0.0F);
+	PluginUI::NormalizeEditedZoomLimits(equalLimits.minZoomRatio, equalLimits.maxZoomRatio, false);
+	equalLimits.absoluteZoomLimits = true;
+	std::stringstream equalLimitsJson;
+	WriteSettings(equalLimitsJson, equalLimits);
+	Settings loadedEqualLimits;
+	if (equalLimits.maxZoomRatio != equalLimits.minZoomRatio ||
+		!ReadSettings(equalLimitsJson, loadedEqualLimits) ||
+		!CalculateZoomBounds(2.0F, loadedEqualLimits, minimum, maximum) ||
+		minimum != 1.3F || maximum != minimum) {
+		return 88;
+	}
+	equalLimits.minZoomRatio = 1.301F;
+	equalLimits.maxZoomRatio = 1.3F;
+	PluginUI::NormalizeEditedZoomLimits(equalLimits.minZoomRatio, equalLimits.maxZoomRatio, true);
+	if (ValidSettings(equalLimits)) {
+		return 89;
+	}
 	if (!FineZoom3::CalculateZoomBounds(1.5F, settings, minimum, maximum) ||
 		minimum != 1.5F || maximum != 1.5F) {
 		return 1;
