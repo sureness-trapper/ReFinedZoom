@@ -1,4 +1,4 @@
-# Scroll Zoom ReFined
+# ReFined Zoom
 
 A Fallout 4 F4SE plugin using Dear Modding's CommonLibF4 fork. While aiming through iron
 sights, the mouse wheel adjusts the equipped weapon's zoom multiplier. The
@@ -6,7 +6,7 @@ plugin logs a bounded snapshot when aiming begins and restores the original
 multiplier when aiming ends.
 
 Press F6 (rebindable in F4SE Menu Framework) to open the input-blocking settings
-window. It can also be opened from the Scroll Zoom ReFined section of the
+window. It can also be opened from the ReFined Zoom section of the
 framework's menu. Use its Close button to return to the game.
 
 The window provides the multiplier step (default 0.5), minimum and maximum
@@ -40,7 +40,7 @@ Invalid values are not applied. Save failures are shown in the UI and logged.
 The old Documents text file is no longer read.
 
 The settings window's left panel manages profiles containing all settings.
-Profiles use individual JSON files in `scroll_zoom_refined` next to
+Profiles use individual JSON files in `refined_zoom` next to
 the plugin DLL (`Data\F4SE\Plugins\`). There is no special default profile;
 when no profiles exist, unsaved built-in defaults are used.
 Profiles have signed integer
@@ -77,7 +77,7 @@ open it for editing. If no profile is active, the new profile is activated.
 Matching is triggered by equipment, inventory and player furniture events and
 when the weapon workbench closes, rather than by a periodic weapon check.
 The active profile is not saved; it is chosen by matching on load. The global debug
-logging flag is stored in `Data\F4SE\Plugins\scroll_zoom_refined.json` and toggled
+logging flag is stored in `Data\F4SE\Plugins\refined_zoom.json` and toggled
 by **Debug logging** in the framework's Settings section (default: `false`);
 it applies immediately. Earlier profile locations are not migrated automatically.
 Mouse 4 cycles through the winning profiles in ascending layer order. If no profile

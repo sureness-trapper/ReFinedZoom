@@ -29,9 +29,9 @@ namespace FineZoom3::PluginUI
 		constexpr std::uint32_t kMaxTreeDepth = 32;
 		constexpr float kDegreesToRadians = 0.01745329252F;
 		constexpr float kMatrixComparisonTolerance = 0.0005F;
-		constexpr const char* kChestHelperName = "ScrollZoomReFined_ChestHelper";
+		constexpr const char* kChestHelperName = "RefinedZoom_ChestHelper";
 		// Kept at its existing id so users' saved bindings survive.
-		constexpr const char* kSettingsHotkeyId = "ScrollZoomReFined.NodeDebugger";
+		constexpr const char* kSettingsHotkeyId = "RefinedZoom.NodeDebugger";
 
 		struct KeyOption
 		{
@@ -120,7 +120,7 @@ namespace FineZoom3::PluginUI
 		std::atomic<bool> g_weaponRefreshPending{ false };
 		std::atomic<bool> g_gameSessionActive{ false };
 		std::shared_ptr<const std::vector<SearchableProfileForm>> g_uiFormCatalog;
-		constexpr const char* kProfileHotkeyId = "ScrollZoomReFined.NextProfile";
+		constexpr const char* kProfileHotkeyId = "RefinedZoom.NextProfile";
 		MENU_WINDOW g_window{ nullptr };
 		MENU_WINDOW g_settingsWindow{ nullptr };
 		std::atomic<bool> g_previewTaskPending{ false };
@@ -1176,7 +1176,7 @@ namespace FineZoom3::PluginUI
 			ImGuiMCP::TextWrapped("%s", status.empty() ? "Press Scan to read the first-person scene." : status.c_str());
 			ImGuiMCP::Separator();
 
-			if (ImGuiMCP::BeginChild("##FineZoom3Nodes", ImGuiMCP::ImVec2{ 0.0F, 0.0F }, ImGuiMCP::ImGuiChildFlags_Border, 0)) {
+			if (ImGuiMCP::BeginChild("##RefinedZoomNodes", ImGuiMCP::ImVec2{ 0.0F, 0.0F }, ImGuiMCP::ImGuiChildFlags_Border, 0)) {
 				for (std::size_t index = 0; index < nodes.size(); ++index) {
 					const auto& node = nodes[index];
 					const std::string label =
@@ -1511,7 +1511,7 @@ namespace FineZoom3::PluginUI
 		{
 			ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 1100.0F, 1171.875F }, ImGuiMCP::ImGuiCond_FirstUseEver);
 			bool open = true;
-			if (ImGuiMCP::Begin("Scroll Zoom ReFined Settings##ScrollZoomSettingsV5", &open, 0)) {
+			if (ImGuiMCP::Begin("ReFined Zoom Settings##RefinedZoomSettings", &open, 0)) {
 				RenderSettings();
 			}
 			ImGuiMCP::End();
@@ -1607,7 +1607,7 @@ namespace FineZoom3::PluginUI
 				ImGuiMCP::ImGuiCond_FirstUseEver);
 
 			bool open = true;
-			ImGuiMCP::Begin("Scroll Zoom ReFined Node Debugger##FineZoom3", &open, 0);
+			ImGuiMCP::Begin("ReFined Zoom Node Debugger##RefinedZoom", &open, 0);
 			RenderContent();
 			ImGuiMCP::End();
 			if (!open && g_window) {
@@ -1638,7 +1638,7 @@ namespace FineZoom3::PluginUI
 			return;
 		}
 
-		F4SEMenuFramework::SetSection("Scroll Zoom ReFined");
+		F4SEMenuFramework::SetSection("ReFined Zoom");
 		g_editProfile = GetActiveProfile();
 		g_uiSettings = GetSettings();
 		F4SEMenuFramework::AddSectionItem("Settings", RenderSettingsSection);
@@ -1646,16 +1646,16 @@ namespace FineZoom3::PluginUI
 		g_window = F4SEMenuFramework::AddWindow(RenderWindow, true);
 		g_settingsWindow = F4SEMenuFramework::AddWindow(RenderSettingsWindow, true);
 		if (!g_window || !g_settingsWindow) {
-			logger::error("Failed to create one or more Scroll Zoom ReFined windows");
+			logger::error("Failed to create one or more ReFined Zoom windows");
 		}
 		if (F4SEMenuFramework::Hotkeys::Register(kSettingsHotkeyId, DIK::F6, OnHotkey) < 0) {
-			logger::error("Failed to register Scroll Zoom ReFined settings hotkey");
+			logger::error("Failed to register ReFined Zoom settings hotkey");
 		}
 		if (F4SEMenuFramework::Hotkeys::Register(kProfileHotkeyId, DIK::Mouse4, OnProfileHotkey) < 0) {
-			logger::error("Failed to register Scroll Zoom ReFined profile hotkey");
+			logger::error("Failed to register ReFined Zoom profile hotkey");
 		}
 		PublishProfiles();
-		logger::info("Registered Scroll Zoom ReFined node debugger with F4SE Menu Framework");
+		logger::info("Registered ReFined Zoom node debugger with F4SE Menu Framework");
 		spdlog::default_logger()->flush();
 	}
 

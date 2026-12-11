@@ -33,7 +33,7 @@ extern "C"
 	DLLEXPORT constinit F4SEPluginVersionData F4SEPlugin_Version{
 		1,
 		1,
-		"Scroll Zoom ReFined",
+		"ReFined Zoom",
 		"",
 		0,
 		0,
@@ -73,14 +73,14 @@ namespace
 			if (!g_gameDataReadyTaskQueued) {
 				const auto* task = F4SE::GetTaskInterface();
 				if (!task) {
-					logger::error("Cannot initialize Scroll Zoom ReFined: F4SE task interface is unavailable");
+					logger::error("Cannot initialize ReFined Zoom: F4SE task interface is unavailable");
 					spdlog::default_logger()->flush();
 					break;
 				}
 
 				g_gameDataReadyTaskQueued = true;
 				task->AddTask([] {
-					logger::info("Initializing Scroll Zoom ReFined on the game thread");
+					logger::info("Initializing ReFined Zoom on the game thread");
 					FineZoom3::InstallInputHandler();
 					FineZoom3::PluginUI::RegisterWeaponEvents();
 					spdlog::default_logger()->flush();
@@ -115,9 +115,9 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
 	F4SE::PluginInfo* a_info)
 {
 	a_info->infoVersion = F4SE::PluginInfo::kVersion;
-	a_info->name = "Scroll Zoom ReFined";
+	a_info->name = "ReFined Zoom";
 	a_info->version = 1;
-	logger::info("Scroll Zoom ReFined: F4SE Query");
+	logger::info("ReFined Zoom: F4SE Query");
 
 	if (a_f4se->IsEditor()) {
 		logger::critical("Loaded in Creation Kit; refusing to load");
@@ -125,7 +125,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
 	}
 
 	if (a_f4se->F4SEVersion() < REL::Version{ 0, 6, 23, 0 }) {
-		logger::critical("Scroll Zoom ReFined requires F4SE 0.6.23 or newer");
+		logger::critical("ReFined Zoom requires F4SE 0.6.23 or newer");
 		return false;
 	}
 
@@ -133,7 +133,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Query(
 	if (runtime != REL::Version{ 1, 10, 163, 0 } &&
 		runtime != REL::Version{ 1, 11, 240, 0 }) {
 		logger::critical(
-			"Unsupported runtime {}; Scroll Zoom ReFined supports Fallout 4 1.10.163 and 1.11.240",
+			"Unsupported runtime {}; ReFined Zoom supports Fallout 4 1.10.163 and 1.11.240",
 			runtime.string());
 		return false;
 	}
@@ -151,7 +151,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f
 		return false;
 	}
 
-	F4SE::Init(a_f4se, { .logName = "fine_zoom_3", .hook = false });
+	F4SE::Init(a_f4se, { .logName = "refined_zoom", .hook = false });
 	FineZoom3::LoadSettings();
 	const auto* messaging = F4SE::GetMessagingInterface();
 	if (!messaging) {
@@ -163,6 +163,6 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f
 		return false;
 	}
 
-	logger::info("Scroll Zoom ReFined: F4SE Load succeeded");
+	logger::info("ReFined Zoom: F4SE Load succeeded");
 	return true;
 }

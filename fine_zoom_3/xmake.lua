@@ -1,5 +1,5 @@
 set_xmakever("3.0.0")
-set_project("scroll_zoom_refined")
+set_project("refined_zoom")
 set_version("0.1.0")
 set_languages("c++23")
 set_encodings("utf-8")
@@ -11,7 +11,7 @@ add_rules("mode.debug", "mode.releasedbg")
 
 includes(".deps/commonlibf4")
 
-target("scroll_zoom_refined")
+target("refined_zoom")
     set_kind("shared")
     set_runtimes("MD")
     set_symbols("debug")

@@ -61,7 +61,7 @@ namespace FineZoom3
 		std::filesystem::path ProfilesDirectory()
 		{
 			const auto directory = PluginsDirectory();
-			return directory.empty() ? directory : directory / L"scroll_zoom_refined";
+			return directory.empty() ? directory : directory / L"refined_zoom";
 		}
 
 		std::filesystem::path ProfilePath(const std::string& a_name)
@@ -114,7 +114,7 @@ namespace FineZoom3
 		std::filesystem::path GlobalSettingsPath()
 		{
 			const auto directory = PluginsDirectory();
-			return directory.empty() ? directory : directory / L"scroll_zoom_refined.json";
+			return directory.empty() ? directory : directory / L"refined_zoom.json";
 		}
 
 		bool WriteGlobalSettings(bool a_debug)

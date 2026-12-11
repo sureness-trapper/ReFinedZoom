@@ -22,20 +22,15 @@ namespace
 				return;
 			}
 			std::error_code error;
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Profile 1.json.tmp", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Profile 1.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Profile 2.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Default.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Master settings.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Broken.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Rules.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Cache.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "cache.json.tmp", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "External.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined" / "Debug.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined", error);
-			std::filesystem::remove(path / "scroll_zoom_refined.json", error);
-			std::filesystem::remove(path / "scroll_zoom_refined.json.tmp", error);
+			const auto profiles = path / "refined_zoom";
+			for (const char* name : { "Profile 1.json.tmp", "Profile 1.json", "Profile 2.json", "Default.json",
+					 "Master settings.json", "Broken.json", "Rules.json", "Cache.json", "cache.json.tmp",
+					 "External.json", "Debug.json" }) {
+				std::filesystem::remove(profiles / name, error);
+			}
+			std::filesystem::remove(profiles, error);
+			std::filesystem::remove(path / "refined_zoom.json", error);
+			std::filesystem::remove(path / "refined_zoom.json.tmp", error);
 			std::filesystem::remove(path / "master_settings.json", error);
 			std::filesystem::remove(path / "active_profile.txt", error);
 			std::filesystem::remove(path, error);
@@ -648,8 +643,8 @@ int main()
 	if (SaveProfile("Cache", invalidSettings) || !LoadProfile("Cache", loaded) || loaded.pitch != 22.0F) {
 		return 65;
 	}
-	const auto cachePath = directory.path / "scroll_zoom_refined" / "Cache.json";
-	const auto externalPath = directory.path / "scroll_zoom_refined" / "External.json";
+	const auto cachePath = directory.path / "refined_zoom" / "Cache.json";
+	const auto externalPath = directory.path / "refined_zoom" / "External.json";
 	cached.pitch = 33.0F;
 	{
 		std::ofstream externalEdit(cachePath);
@@ -695,7 +690,7 @@ int main()
 	if (!DeleteProfile("Cache") || !DeleteProfile("External") || !ListProfiles().empty()) {
 		return 64;
 	}
-	const auto globalPath = directory.path / "scroll_zoom_refined.json";
+	const auto globalPath = directory.path / "refined_zoom.json";
 	{
 		std::ofstream global(globalPath);
 		global << "{\"activeProfile\":\"Legacy\", \"debugLogging\":true}\n";
