@@ -46,7 +46,7 @@ namespace SettingsTests
 {
 	bool ProfilePersistence()
 	{
-		using namespace FineZoom3;
+		using namespace ReFinedZoom;
 		Settings settings;
 		settings.zoomStep = 0.125F;
 		settings.offsetX = -2.25F;
@@ -78,42 +78,42 @@ namespace SettingsTests
 		std::error_code error;
 		TEST_REQUIRE_FALSE(!std::filesystem::create_directory(directory.path, error));
 		directory.owned = true;
-		FineZoom3::SetTestSettingsDirectory(directory.path.string());
-		FineZoom3::LoadSettings();
-		const FineZoom3::Settings defaults;
-		TEST_REQUIRE_FALSE(!FineZoom3::GetActiveProfile().empty() || !FineZoom3::ListProfiles().empty() ||
-			FineZoom3::GetSettings().yaw != defaults.yaw ||
-			FineZoom3::GetSettings().zoomStep != defaults.zoomStep ||
-			!FineZoom3::GetSettings().seeThroughScopes);
-		TEST_REQUIRE_FALSE(!FineZoom3::CreateProfile("Master settings", defaults) ||
-			!FineZoom3::CreateProfile("Default", defaults) ||
-			!FineZoom3::ActivateProfile("Master settings", defaults));
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(FineZoom3::GetActiveProfile() != "Default" ||
-			!FineZoom3::DeleteProfile("Master settings") || !FineZoom3::DeleteProfile("Default") ||
-			!FineZoom3::ActivateProfile("", defaults));
+		ReFinedZoom::SetTestSettingsDirectory(directory.path.string());
+		ReFinedZoom::LoadSettings();
+		const ReFinedZoom::Settings defaults;
+		TEST_REQUIRE_FALSE(!ReFinedZoom::GetActiveProfile().empty() || !ReFinedZoom::ListProfiles().empty() ||
+			ReFinedZoom::GetSettings().yaw != defaults.yaw ||
+			ReFinedZoom::GetSettings().zoomStep != defaults.zoomStep ||
+			!ReFinedZoom::GetSettings().seeThroughScopes);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::CreateProfile("Master settings", defaults) ||
+			!ReFinedZoom::CreateProfile("Default", defaults) ||
+			!ReFinedZoom::ActivateProfile("Master settings", defaults));
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetActiveProfile() != "Default" ||
+			!ReFinedZoom::DeleteProfile("Master settings") || !ReFinedZoom::DeleteProfile("Default") ||
+			!ReFinedZoom::ActivateProfile("", defaults));
 		TEST_REQUIRE_FALSE(!defaults.staticOptics || defaults.absoluteZoomLimits || !defaults.seeThroughScopes || defaults.rememberZoomLevel ||
-			!FineZoom3::CreateProfile("Profile 1", defaults) ||
-			FineZoom3::CreateProfile("profile 1", defaults) ||
-			!FineZoom3::LoadProfile("Profile 1", loaded) ||
+			!ReFinedZoom::CreateProfile("Profile 1", defaults) ||
+			ReFinedZoom::CreateProfile("profile 1", defaults) ||
+			!ReFinedZoom::LoadProfile("Profile 1", loaded) ||
 			loaded.yaw != defaults.yaw || loaded.zoomStep != defaults.zoomStep ||
-			!FineZoom3::ActivateProfile("Profile 1", loaded));
+			!ReFinedZoom::ActivateProfile("Profile 1", loaded));
 		auto edited = settings;
 		edited.pitch = 42.0F;
-		TEST_REQUIRE_FALSE(!FineZoom3::SaveProfile(FineZoom3::GetActiveProfile(), edited));
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(FineZoom3::GetActiveProfile() != "Profile 1" || FineZoom3::GetSettings().pitch != 42.0F ||
-			!FineZoom3::GetSettings().rememberZoomLevel);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::SaveProfile(ReFinedZoom::GetActiveProfile(), edited));
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetActiveProfile() != "Profile 1" || ReFinedZoom::GetSettings().pitch != 42.0F ||
+			!ReFinedZoom::GetSettings().rememberZoomLevel);
 		edited.pitch = 84.0F;
-		FineZoom3::SetSettings(edited);
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(FineZoom3::GetSettings().pitch != 42.0F);
-		FineZoom3::SetSettings(edited);
-		TEST_REQUIRE_FALSE(!FineZoom3::CreateProfile("Profile 2", FineZoom3::GetSettings()) ||
-			!FineZoom3::ActivateProfile("Profile 2", FineZoom3::GetSettings()));
-		FineZoom3::LoadSettings();
+		ReFinedZoom::SetSettings(edited);
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetSettings().pitch != 42.0F);
+		ReFinedZoom::SetSettings(edited);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::CreateProfile("Profile 2", ReFinedZoom::GetSettings()) ||
+			!ReFinedZoom::ActivateProfile("Profile 2", ReFinedZoom::GetSettings()));
+		ReFinedZoom::LoadSettings();
 		Settings duplicate;
-		TEST_REQUIRE_FALSE(FineZoom3::GetActiveProfile() != "Profile 1" || !FineZoom3::LoadProfile("Profile 2", duplicate) ||
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetActiveProfile() != "Profile 1" || !ReFinedZoom::LoadProfile("Profile 2", duplicate) ||
 			duplicate.pitch != 84.0F ||
 			duplicate.zoomStep != edited.zoomStep || duplicate.minZoomRatio != edited.minZoomRatio ||
 			duplicate.maxZoomRatio != edited.maxZoomRatio || duplicate.offsetX != edited.offsetX ||
@@ -121,26 +121,26 @@ namespace SettingsTests
 			duplicate.yaw != edited.yaw || duplicate.roll != edited.roll || duplicate.staticOptics != edited.staticOptics ||
 			duplicate.absoluteZoomLimits != edited.absoluteZoomLimits || duplicate.seeThroughScopes != edited.seeThroughScopes ||
 			duplicate.rememberZoomLevel != edited.rememberZoomLevel ||
-			!FineZoom3::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F);
-		TEST_REQUIRE_FALSE(!FineZoom3::CreateProfile("Default", edited));
-		TEST_REQUIRE_FALSE(!FineZoom3::LoadProfile("Default", loaded) || loaded.pitch != 84.0F ||
-			!FineZoom3::ActivateProfile("Default", edited));
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(FineZoom3::GetActiveProfile() != "Default" || FineZoom3::GetSettings().pitch != 84.0F ||
-			!FineZoom3::DeleteProfile("Default"));
-		TEST_REQUIRE_FALSE(!FineZoom3::ActivateProfile("Missing profile", defaults));
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(FineZoom3::GetActiveProfile() != "Profile 1" || FineZoom3::GetSettings().pitch != 42.0F);
-		TEST_REQUIRE_FALSE(!FineZoom3::ActivateProfile("Master settings", defaults));
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(FineZoom3::GetActiveProfile() != "Profile 1" ||
-			!FineZoom3::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F);
-		TEST_REQUIRE_FALSE(!FineZoom3::DeleteProfile("Profile 1") || !FineZoom3::DeleteProfile("Profile 2") ||
-			!FineZoom3::ListProfiles().empty() || !FineZoom3::ActivateProfile("", defaults));
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(!FineZoom3::GetActiveProfile().empty() || FineZoom3::GetSettings().pitch != defaults.pitch);
+			!ReFinedZoom::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::CreateProfile("Default", edited));
+		TEST_REQUIRE_FALSE(!ReFinedZoom::LoadProfile("Default", loaded) || loaded.pitch != 84.0F ||
+			!ReFinedZoom::ActivateProfile("Default", edited));
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetActiveProfile() != "Default" || ReFinedZoom::GetSettings().pitch != 84.0F ||
+			!ReFinedZoom::DeleteProfile("Default"));
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ActivateProfile("Missing profile", defaults));
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetActiveProfile() != "Profile 1" || ReFinedZoom::GetSettings().pitch != 42.0F);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ActivateProfile("Master settings", defaults));
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetActiveProfile() != "Profile 1" ||
+			!ReFinedZoom::LoadProfile("Profile 1", loaded) || loaded.pitch != 42.0F);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::DeleteProfile("Profile 1") || !ReFinedZoom::DeleteProfile("Profile 2") ||
+			!ReFinedZoom::ListProfiles().empty() || !ReFinedZoom::ActivateProfile("", defaults));
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(!ReFinedZoom::GetActiveProfile().empty() || ReFinedZoom::GetSettings().pitch != defaults.pitch);
 		withRules.yaw = 23.0F;
-		TEST_REQUIRE_FALSE(!FineZoom3::CreateProfile("Rules", withRules) || !FineZoom3::LoadProfile("Rules", restoredRules) ||
+		TEST_REQUIRE_FALSE(!ReFinedZoom::CreateProfile("Rules", withRules) || !ReFinedZoom::LoadProfile("Rules", restoredRules) ||
 			restoredRules.weaponRules.size() != 2 ||
 			!SameProfileForm(restoredRules.weaponRules[0].weapon, matching.weapon));
 		TEST_REQUIRE_FALSE(!ActivateProfile("Rules", restoredRules) || GetSettings().yaw != 23.0F ||
@@ -148,8 +148,8 @@ namespace SettingsTests
 			!ActivateProfile("", Settings{}) || !GetActiveProfile().empty() ||
 			GetSettings().yaw != defaults.yaw || !GetSettings().weaponRules.empty() ||
 			!LoadProfile("Rules", restoredRules) || restoredRules.yaw != 23.0F);
-		FineZoom3::LoadSettings();
-		TEST_REQUIRE_FALSE(!FineZoom3::GetActiveProfile().empty() || !FineZoom3::DeleteProfile("Rules"));
+		ReFinedZoom::LoadSettings();
+		TEST_REQUIRE_FALSE(!ReFinedZoom::GetActiveProfile().empty() || !ReFinedZoom::DeleteProfile("Rules"));
 		Settings cached = defaults;
 		cached.pitch = 11.0F;
 		TEST_REQUIRE_FALSE(!CreateProfile("Cache", cached) || !LoadProfile("Cache", loaded) || loaded.pitch != 11.0F);

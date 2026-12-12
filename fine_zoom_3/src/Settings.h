@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	struct ProfileForm
 	{

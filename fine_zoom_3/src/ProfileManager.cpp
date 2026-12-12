@@ -5,8 +5,16 @@
 
 #include "RuntimeAccess.h"
 
-namespace FineZoom3::PluginUI::Detail
+namespace ReFinedZoom::PluginUI::Detail
 {
+	namespace
+	{
+		bool IsActiveProfile(const std::string& a_name)
+		{
+			return SameProfileName(a_name, GetActiveProfile());
+		}
+	}
+
 	std::uint64_t g_profileGeneration{ 0 };
 	std::string g_editProfile;
 	std::optional<WeaponForProfile> g_equippedProfileWeapon;
@@ -182,7 +190,7 @@ namespace FineZoom3::PluginUI::Detail
 			SetStatus("Profile exceeds the current weapon's numeric range; it was not loaded.");
 			return false;
 		}
-		const bool profileChanged = !SameProfileName(GetActiveProfile(), a_name);
+		const bool profileChanged = !IsActiveProfile(a_name);
 		const bool rememberChanged = a_settings.rememberZoomLevel != GetSettings().rememberZoomLevel;
 		if (!ActivateProfile(a_name, a_settings)) {
 			SetStatus("Could not remember the active profile; it was not loaded. Check the log.");
@@ -210,7 +218,7 @@ namespace FineZoom3::PluginUI::Detail
 		}
 		for (const auto& name : ListProfiles()) {
 			Settings settings;
-			if (SameProfileName(name, GetActiveProfile())) {
+			if (IsActiveProfile(name)) {
 				settings = GetSettings();
 			} else if (!LoadProfile(name, settings)) {
 				SetStatus("Could not read profile '" + ProfileDisplayName(name) + "'. Check the log.");
@@ -224,7 +232,7 @@ namespace FineZoom3::PluginUI::Detail
 	void EditProfileByName(const std::string& a_name)
 	{
 		Settings loaded;
-		if (SameProfileName(a_name, GetActiveProfile())) {
+		if (IsActiveProfile(a_name)) {
 			loaded = GetSettings();
 		} else if (!LoadProfile(a_name, loaded)) {
 			SetStatus("Could not load profile for editing. Check the log.");
@@ -265,7 +273,7 @@ namespace FineZoom3::PluginUI::Detail
 		if (next.empty()) {
 			return;
 		}
-		if (SameProfileName(next, GetActiveProfile())) {
+		if (IsActiveProfile(next)) {
 			SetStatus("No other profile to switch to.");
 			return;
 		}
@@ -358,7 +366,7 @@ namespace FineZoom3::PluginUI::Detail
 	{
 		if (a_command.sourceGeneration == g_profileGeneration &&
 			SameProfileName(a_command.sourceProfile, g_editProfile)) {
-			if (SameProfileName(g_editProfile, GetActiveProfile())) {
+			if (IsActiveProfile(g_editProfile)) {
 				Settings applied = a_command.settings;
 				applied.layer = GetSettings().layer;
 				applied.priority = GetSettings().priority;
@@ -384,7 +392,7 @@ namespace FineZoom3::PluginUI::Detail
 			return SameProfileName(candidate.name, a_command.name);
 		});
 		if (selected != winners.end()) {
-			if (SameProfileName(a_command.name, GetActiveProfile())) {
+			if (IsActiveProfile(a_command.name)) {
 				EditProfileByName(a_command.name);
 			} else {
 				LoadProfileByName(a_command.name);
@@ -468,12 +476,12 @@ namespace FineZoom3::PluginUI::Detail
 			!SameProfileName(a_command.sourceProfile, g_editProfile)) {
 			SetStatus("Profile changed before saving; try again.");
 		} else if (!ValidSettings(a_command.settings) ||
-			(SameProfileName(a_command.name, GetActiveProfile()) && !CanApplyZoomSettings(a_command.settings))) {
+			(IsActiveProfile(a_command.name) && !CanApplyZoomSettings(a_command.settings))) {
 			SetStatus("Settings are invalid for the current weapon; profile was not saved.");
 		} else if (!LoadProfile(a_command.name, savedSettings)) {
 			SetStatus("Could not read profile before saving. Check the log.");
 		} else if (SaveProfile(a_command.name, a_command.settings)) {
-			if (SameProfileName(a_command.name, GetActiveProfile())) {
+			if (IsActiveProfile(a_command.name)) {
 				ApplySettings(a_command.settings);
 			} else if (!a_command.settings.rememberZoomLevel) {
 				ForgetProfileZoom(a_command.name);
@@ -489,7 +497,7 @@ namespace FineZoom3::PluginUI::Detail
 	void RunCommand(const Commands::DeleteProfile& a_command)
 	{
 		bool switchedFromDeleted = false;
-		if (SameProfileName(a_command.name, GetActiveProfile())) {
+		if (IsActiveProfile(a_command.name)) {
 			std::vector<ProfileCandidate> profiles;
 			if (!ReadLayerCandidates(profiles)) {
 				return;
@@ -535,7 +543,7 @@ namespace FineZoom3::PluginUI::Detail
 
 }
 
-namespace FineZoom3::PluginUI
+namespace ReFinedZoom::PluginUI
 {
 	using namespace Detail;
 

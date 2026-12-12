@@ -4,7 +4,7 @@
 
 #include <cmath>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	void CameraOffsetOwnership::Capture(const RE::NiPoint3& a_original)
 	{

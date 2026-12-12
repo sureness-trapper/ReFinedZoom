@@ -3,12 +3,12 @@
 #include <cstdio>
 #include <cstring>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	struct AimPose;
 }
 
-namespace FineZoom3::PluginUI
+namespace ReFinedZoom::PluginUI
 {
 	inline constexpr const char* kZoomLimitFormat = "%.3f";
 

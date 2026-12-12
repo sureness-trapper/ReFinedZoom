@@ -1,6 +1,6 @@
 #pragma once
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	float AimTransitionFraction(float a_elapsedSeconds, float a_durationSeconds);
 	double AimPoseTime();

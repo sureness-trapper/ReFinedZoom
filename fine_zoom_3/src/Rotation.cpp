@@ -4,7 +4,7 @@
 
 #include "RuntimeAccess.h"
 
-namespace FineZoom3::PluginUI::Detail
+namespace ReFinedZoom::PluginUI::Detail
 {
 	constexpr float kDegreesToRadians = 0.01745329252F;
 	constexpr float kMatrixComparisonTolerance = 0.0005F;

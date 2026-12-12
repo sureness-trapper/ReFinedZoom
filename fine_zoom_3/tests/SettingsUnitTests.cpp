@@ -17,7 +17,7 @@ namespace SettingsTests
 {
 	bool PoseAndCameraOffset()
 	{
-		using namespace FineZoom3;
+		using namespace ReFinedZoom;
 		TEST_REQUIRE_FALSE(AimTransitionFraction(0.0F, 2.0F) != 0.0F ||
 			AimTransitionFraction(1.0F, 2.0F) != 0.5F ||
 			AimTransitionFraction(2.0F, 2.0F) != 1.0F ||
@@ -93,7 +93,7 @@ namespace SettingsTests
 
 	bool ProfileRules()
 	{
-		using namespace FineZoom3;
+		using namespace ReFinedZoom;
 		const WeaponForProfile weapon{
 			{ "Weapons.esp", 0x123 },
 			{ { "Optics.esm", 0x456 }, { "Weapons.esp", 0x789 } }
@@ -207,7 +207,7 @@ namespace SettingsTests
 
 	bool SettingsIO()
 	{
-		using namespace FineZoom3;
+		using namespace ReFinedZoom;
 		WeaponForProfile weapon{
 			{ "Weapons.esp", 0x123 },
 			{ { "Optics.esm", 0x456 }, { "Weapons.esp", 0x789 } }
@@ -216,7 +216,7 @@ namespace SettingsTests
 			{ "weapons.ESP", 0x123 },
 			{ { "optics.esm", 0x456 }, { "WEAPONS.esp", 0x789 } }
 		};
-		FineZoom3::Settings settings;
+		ReFinedZoom::Settings settings;
 		float minimum = 0.0F;
 		float maximum = 0.0F;
 		Settings equalLimits;
@@ -239,37 +239,37 @@ namespace SettingsTests
 		equalLimits.maxZoomRatio = 1.3F;
 		PluginUI::NormalizeEditedZoomLimits(equalLimits.minZoomRatio, equalLimits.maxZoomRatio, true);
 		TEST_REQUIRE_FALSE(ValidSettings(equalLimits));
-		TEST_REQUIRE_FALSE(!FineZoom3::CalculateZoomBounds(1.5F, settings, minimum, maximum) ||
+		TEST_REQUIRE_FALSE(!ReFinedZoom::CalculateZoomBounds(1.5F, settings, minimum, maximum) ||
 			minimum != 1.5F || maximum != 1.5F);
 		settings.minZoomRatio = 0.5F;
 		settings.maxZoomRatio = 2.0F;
-		TEST_REQUIRE_FALSE(!FineZoom3::CalculateZoomBounds(2.0F, settings, minimum, maximum) ||
+		TEST_REQUIRE_FALSE(!ReFinedZoom::CalculateZoomBounds(2.0F, settings, minimum, maximum) ||
 			minimum != 1.0F || maximum != 4.0F);
 		settings.absoluteZoomLimits = true;
-		TEST_REQUIRE_FALSE(!FineZoom3::CalculateZoomBounds(2.0F, settings, minimum, maximum) ||
+		TEST_REQUIRE_FALSE(!ReFinedZoom::CalculateZoomBounds(2.0F, settings, minimum, maximum) ||
 			minimum != 0.5F || maximum != 2.0F ||
-			!FineZoom3::CalculateZoomBounds(0.25F, settings, minimum, maximum) ||
+			!ReFinedZoom::CalculateZoomBounds(0.25F, settings, minimum, maximum) ||
 			minimum != 0.5F || maximum != 2.0F ||
-			!FineZoom3::CalculateZoomBounds(std::numeric_limits<float>::max(), settings, minimum, maximum) ||
+			!ReFinedZoom::CalculateZoomBounds(std::numeric_limits<float>::max(), settings, minimum, maximum) ||
 			minimum != 0.5F || maximum != 2.0F ||
-			FineZoom3::CalculateZoomBounds(0.0F, settings, minimum, maximum));
+			ReFinedZoom::CalculateZoomBounds(0.0F, settings, minimum, maximum));
 		settings.absoluteZoomLimits = false;
 		settings.minZoomRatio = 3.0F;
-		TEST_REQUIRE_FALSE(FineZoom3::ValidSettings(settings));
+		TEST_REQUIRE_FALSE(ReFinedZoom::ValidSettings(settings));
 		settings.minZoomRatio = 0.5F;
 		settings.zoomStep = 0.0F;
-		TEST_REQUIRE_FALSE(FineZoom3::ValidSettings(settings));
+		TEST_REQUIRE_FALSE(ReFinedZoom::ValidSettings(settings));
 		settings.zoomStep = 0.5F;
 		settings.pitch = std::numeric_limits<float>::quiet_NaN();
-		TEST_REQUIRE_FALSE(FineZoom3::ValidSettings(settings));
+		TEST_REQUIRE_FALSE(ReFinedZoom::ValidSettings(settings));
 		settings.pitch = 181.0F;
-		TEST_REQUIRE_FALSE(FineZoom3::ValidSettings(settings));
+		TEST_REQUIRE_FALSE(ReFinedZoom::ValidSettings(settings));
 		settings.pitch = 0.0F;
 		settings.offsetZ = std::numeric_limits<float>::infinity();
-		TEST_REQUIRE_FALSE(FineZoom3::ValidSettings(settings));
+		TEST_REQUIRE_FALSE(ReFinedZoom::ValidSettings(settings));
 		settings.offsetZ = 0.0F;
-		TEST_REQUIRE_FALSE(FineZoom3::CalculateZoomBounds(0.0F, settings, minimum, maximum) ||
-			FineZoom3::CalculateZoomBounds(std::numeric_limits<float>::max(), settings, minimum, maximum));
+		TEST_REQUIRE_FALSE(ReFinedZoom::CalculateZoomBounds(0.0F, settings, minimum, maximum) ||
+			ReFinedZoom::CalculateZoomBounds(std::numeric_limits<float>::max(), settings, minimum, maximum));
 		settings.zoomStep = 0.125F;
 		settings.offsetX = -2.25F;
 		settings.offsetY = 3.5F;
@@ -284,9 +284,9 @@ namespace SettingsTests
 		settings.layer = -3;
 		settings.priority = -7;
 		std::stringstream saved;
-		FineZoom3::WriteSettings(saved, settings);
-		FineZoom3::Settings loaded;
-		TEST_REQUIRE_FALSE(!FineZoom3::ReadSettings(saved, loaded) ||
+		ReFinedZoom::WriteSettings(saved, settings);
+		ReFinedZoom::Settings loaded;
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ReadSettings(saved, loaded) ||
 			loaded.zoomStep != settings.zoomStep || loaded.minZoomRatio != settings.minZoomRatio ||
 			loaded.maxZoomRatio != settings.maxZoomRatio || loaded.offsetX != settings.offsetX ||
 			loaded.offsetY != settings.offsetY || loaded.offsetZ != settings.offsetZ ||
@@ -299,7 +299,7 @@ namespace SettingsTests
 			"{\"zoomStep\":0.5,\"minZoomRatio\":1,\"maxZoomRatio\":4,"
 			"\"offsetX\":0,\"offsetY\":0,\"offsetZ\":0,\"yaw\":0,\"pitch\":0,\"roll\":0}";
 		std::istringstream legacy(legacyJson);
-		TEST_REQUIRE_FALSE(!FineZoom3::ReadSettings(legacy, loaded) || loaded.maxZoomRatio != 4.0F ||
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ReadSettings(legacy, loaded) || loaded.maxZoomRatio != 4.0F ||
 			!loaded.staticOptics || loaded.absoluteZoomLimits ||
 			!loaded.seeThroughScopes || loaded.rememberZoomLevel || loaded.powerArmorOnly ||
 			loaded.layer != 0 || loaded.priority != 0 || !loaded.weaponRules.empty());
@@ -359,14 +359,14 @@ namespace SettingsTests
 		TEST_REQUIRE_FALSE(ReadSettings(invalidRule, restoredRules) || ReadSettings(invalidId, restoredRules) ||
 			ReadSettings(missingRuleField, restoredRules) || ReadSettings(trailingRuleComma, restoredRules));
 		std::istringstream enabled("{\"staticOptics\":true," + fields);
-		TEST_REQUIRE_FALSE(!FineZoom3::ReadSettings(enabled, loaded) || !loaded.staticOptics || loaded.absoluteZoomLimits);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ReadSettings(enabled, loaded) || !loaded.staticOptics || loaded.absoluteZoomLimits);
 		std::stringstream enabledSaved;
-		FineZoom3::WriteSettings(enabledSaved, loaded);
-		FineZoom3::Settings enabledReloaded;
-		TEST_REQUIRE_FALSE(!FineZoom3::ReadSettings(enabledSaved, enabledReloaded) || !enabledReloaded.staticOptics ||
+		ReFinedZoom::WriteSettings(enabledSaved, loaded);
+		ReFinedZoom::Settings enabledReloaded;
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ReadSettings(enabledSaved, enabledReloaded) || !enabledReloaded.staticOptics ||
 			enabledReloaded.absoluteZoomLimits || !enabledReloaded.seeThroughScopes);
 		std::istringstream absoluteFirst("{\"absoluteZoomLimits\":true,\"staticOptics\":false," + fields);
-		TEST_REQUIRE_FALSE(!FineZoom3::ReadSettings(absoluteFirst, loaded) || !loaded.absoluteZoomLimits || loaded.staticOptics);
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ReadSettings(absoluteFirst, loaded) || !loaded.absoluteZoomLimits || loaded.staticOptics);
 		std::istringstream invalidFlag("{\"staticOptics\":0," + fields);
 		std::istringstream duplicateFlag("{\"staticOptics\":true,\"staticOptics\":false," + fields);
 		std::istringstream invalidAbsolute("{\"absoluteZoomLimits\":\"true\"," + fields);
@@ -379,55 +379,55 @@ namespace SettingsTests
 		std::istringstream duplicateLayer("{\"layer\":-1,\"layer\":-2," + fields);
 		std::istringstream duplicatePriority("{\"priority\":1,\"priority\":2," + fields);
 		std::istringstream trailingComma(legacyJson.substr(0, legacyJson.size() - 1) + ",}");
-		TEST_REQUIRE_FALSE(FineZoom3::ReadSettings(invalidFlag, loaded) || FineZoom3::ReadSettings(duplicateFlag, loaded) ||
-			FineZoom3::ReadSettings(invalidAbsolute, loaded) || FineZoom3::ReadSettings(duplicateAbsolute, loaded) ||
-			FineZoom3::ReadSettings(invalidSts, loaded) || FineZoom3::ReadSettings(duplicateSts, loaded) ||
-			FineZoom3::ReadSettings(invalidRemember, loaded) || FineZoom3::ReadSettings(duplicateRemember, loaded) ||
-			FineZoom3::ReadSettings(invalidLayer, loaded) || FineZoom3::ReadSettings(duplicateLayer, loaded) ||
-			FineZoom3::ReadSettings(duplicatePriority, loaded) ||
-			FineZoom3::ReadSettings(trailingComma, loaded));
+		TEST_REQUIRE_FALSE(ReFinedZoom::ReadSettings(invalidFlag, loaded) || ReFinedZoom::ReadSettings(duplicateFlag, loaded) ||
+			ReFinedZoom::ReadSettings(invalidAbsolute, loaded) || ReFinedZoom::ReadSettings(duplicateAbsolute, loaded) ||
+			ReFinedZoom::ReadSettings(invalidSts, loaded) || ReFinedZoom::ReadSettings(duplicateSts, loaded) ||
+			ReFinedZoom::ReadSettings(invalidRemember, loaded) || ReFinedZoom::ReadSettings(duplicateRemember, loaded) ||
+			ReFinedZoom::ReadSettings(invalidLayer, loaded) || ReFinedZoom::ReadSettings(duplicateLayer, loaded) ||
+			ReFinedZoom::ReadSettings(duplicatePriority, loaded) ||
+			ReFinedZoom::ReadSettings(trailingComma, loaded));
 		std::istringstream signedExtremes("{\"layer\":-2147483648,\"priority\":-2147483648," + fields);
-		TEST_REQUIRE_FALSE(!FineZoom3::ReadSettings(signedExtremes, loaded) ||
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ReadSettings(signedExtremes, loaded) ||
 			loaded.layer != std::numeric_limits<int>::min() || loaded.priority != std::numeric_limits<int>::min());
 		loaded = settings;
 		std::istringstream malformed("{\"zoomStep\":0.5}");
-		TEST_REQUIRE_FALSE(FineZoom3::ReadSettings(malformed, loaded) || loaded.yaw != settings.yaw);
+		TEST_REQUIRE_FALSE(ReFinedZoom::ReadSettings(malformed, loaded) || loaded.yaw != settings.yaw);
 		std::stringstream extraSource;
-		FineZoom3::WriteSettings(extraSource, settings);
+		ReFinedZoom::WriteSettings(extraSource, settings);
 		std::istringstream extra(extraSource.str() + "extra");
-		TEST_REQUIRE_FALSE(FineZoom3::ReadSettings(extra, loaded));
-		TEST_REQUIRE_FALSE(!FineZoom3::ValidProfileName("Long Range-1_a") || FineZoom3::ValidProfileName("") ||
-			FineZoom3::ValidProfileName("..\\evil") || FineZoom3::ValidProfileName(" padded") ||
-			FineZoom3::ValidProfileName(std::string(65, 'a')));
-		TEST_REQUIRE_FALSE(FineZoom3::NextProfileName({}) != "Profile 1" ||
-			FineZoom3::NextProfileName({ "profile 1", "Profile 3" }) != "Profile 2" ||
-			FineZoom3::NextProfileName({ "Profile 1", "Profile 2" }) != "Profile 3");
-		TEST_REQUIRE_FALSE(FineZoom3::ProfileDisplayName("Master settings") != "Master settings" ||
-			FineZoom3::ProfileDisplayName("Default") != "Default");
+		TEST_REQUIRE_FALSE(ReFinedZoom::ReadSettings(extra, loaded));
+		TEST_REQUIRE_FALSE(!ReFinedZoom::ValidProfileName("Long Range-1_a") || ReFinedZoom::ValidProfileName("") ||
+			ReFinedZoom::ValidProfileName("..\\evil") || ReFinedZoom::ValidProfileName(" padded") ||
+			ReFinedZoom::ValidProfileName(std::string(65, 'a')));
+		TEST_REQUIRE_FALSE(ReFinedZoom::NextProfileName({}) != "Profile 1" ||
+			ReFinedZoom::NextProfileName({ "profile 1", "Profile 3" }) != "Profile 2" ||
+			ReFinedZoom::NextProfileName({ "Profile 1", "Profile 2" }) != "Profile 3");
+		TEST_REQUIRE_FALSE(ReFinedZoom::ProfileDisplayName("Master settings") != "Master settings" ||
+			ReFinedZoom::ProfileDisplayName("Default") != "Default");
 		return true;
 	}
 
 	bool RuntimeHelpers()
 	{
-		using namespace FineZoom3;
+		using namespace ReFinedZoom;
 		bool wasSighted = false;
 		bool wasEnabled = true;
-		using Action = FineZoom3::SeeThroughScopesAction;
-		TEST_REQUIRE_FALSE(FineZoom3::GetSeeThroughScopesAction(false, false, wasSighted, wasEnabled) != Action::kNone ||
-			FineZoom3::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kPrevent ||
-			FineZoom3::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kNone ||
-			FineZoom3::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kRestore ||
-			FineZoom3::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kNone ||
-			FineZoom3::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kPrevent ||
-			FineZoom3::GetSeeThroughScopesAction(false, true, wasSighted, wasEnabled) != Action::kNone ||
-			FineZoom3::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kNone);
+		using Action = ReFinedZoom::SeeThroughScopesAction;
+		TEST_REQUIRE_FALSE(ReFinedZoom::GetSeeThroughScopesAction(false, false, wasSighted, wasEnabled) != Action::kNone ||
+			ReFinedZoom::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kPrevent ||
+			ReFinedZoom::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kNone ||
+			ReFinedZoom::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kRestore ||
+			ReFinedZoom::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kNone ||
+			ReFinedZoom::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kPrevent ||
+			ReFinedZoom::GetSeeThroughScopesAction(false, true, wasSighted, wasEnabled) != Action::kNone ||
+			ReFinedZoom::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kNone);
 		float modelFov = 70.0F;
-		TEST_REQUIRE_FALSE(!FineZoom3::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
+		TEST_REQUIRE_FALSE(!ReFinedZoom::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
 			modelFov != 80.0F);
 		modelFov = 75.0F;
-		TEST_REQUIRE_FALSE(!FineZoom3::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
-			modelFov != 75.0F || FineZoom3::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, nullptr, 0.001F) ||
-			!FineZoom3::RestoreOwnedModelFov(false, true, 80.0F, 70.0F, nullptr, 0.001F));
+		TEST_REQUIRE_FALSE(!ReFinedZoom::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
+			modelFov != 75.0F || ReFinedZoom::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, nullptr, 0.001F) ||
+			!ReFinedZoom::RestoreOwnedModelFov(false, true, 80.0F, 70.0F, nullptr, 0.001F));
 		return true;
 	}
 

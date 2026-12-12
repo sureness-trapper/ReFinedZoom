@@ -11,7 +11,7 @@
 #include "RuntimeAccess.h"
 #include "Settings.h"
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	namespace
 	{

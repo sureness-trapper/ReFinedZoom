@@ -57,7 +57,7 @@ namespace
 		const auto generation = g_loadGeneration.load();
 		task->AddTask([generation, a_reloadProfiles] {
 			if (generation == g_loadGeneration.load()) {
-				FineZoom3::PluginUI::GameLoaded(a_reloadProfiles);
+				ReFinedZoom::PluginUI::GameLoaded(a_reloadProfiles);
 			}
 		});
 	}
@@ -81,25 +81,25 @@ namespace
 				g_gameDataReadyTaskQueued = true;
 				task->AddTask([] {
 					logger::info("Initializing ReFined Zoom on the game thread");
-					FineZoom3::InstallInputHandler();
-					FineZoom3::PluginUI::RegisterWeaponEvents();
+					ReFinedZoom::InstallInputHandler();
+					ReFinedZoom::PluginUI::RegisterWeaponEvents();
 					spdlog::default_logger()->flush();
 				});
 			}
 			break;
 		case F4SE::MessagingInterface::kPostLoad:
-			FineZoom3::PluginUI::Register();
+			ReFinedZoom::PluginUI::Register();
 			break;
 		case F4SE::MessagingInterface::kNewGame:
 			++g_loadGeneration;
-			FineZoom3::ResetZoomState();
-			FineZoom3::PluginUI::Reset();
+			ReFinedZoom::ResetZoomState();
+			ReFinedZoom::PluginUI::Reset();
 			ScheduleGameLoaded(true);
 			break;
 		case F4SE::MessagingInterface::kPreLoadGame:
 			++g_loadGeneration;
-			FineZoom3::ResetZoomState();
-			FineZoom3::PluginUI::Reset();
+			ReFinedZoom::ResetZoomState();
+			ReFinedZoom::PluginUI::Reset();
 			break;
 		case F4SE::MessagingInterface::kPostLoadGame:
 			ScheduleGameLoaded(a_message->data != nullptr);
@@ -152,7 +152,7 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f
 	}
 
 	F4SE::Init(a_f4se, { .logName = "refined_zoom", .hook = false });
-	FineZoom3::LoadSettings();
+	ReFinedZoom::LoadSettings();
 	const auto* messaging = F4SE::GetMessagingInterface();
 	if (!messaging) {
 		logger::critical("Failed to register plugin messaging listener: F4SE interface is unavailable");

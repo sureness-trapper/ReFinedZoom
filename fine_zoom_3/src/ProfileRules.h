@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	inline bool SameProfileForm(const ProfileForm& a_left, const ProfileForm& a_right)
 	{

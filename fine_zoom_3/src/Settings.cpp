@@ -11,7 +11,7 @@
 
 #include <Windows.h>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	namespace
 	{

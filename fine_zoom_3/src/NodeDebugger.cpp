@@ -5,7 +5,7 @@
 
 #include "RuntimeAccess.h"
 
-namespace FineZoom3::PluginUI::Detail
+namespace ReFinedZoom::PluginUI::Detail
 {
 	constexpr std::size_t kMaxNodes = 512;
 	constexpr std::uint32_t kMaxTreeDepth = 32;

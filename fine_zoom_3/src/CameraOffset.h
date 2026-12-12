@@ -11,7 +11,7 @@ namespace RE
 	class BGSZoomData;
 }
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	struct Settings;
 

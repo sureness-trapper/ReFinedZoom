@@ -5,7 +5,7 @@
 #include <optional>
 #include <vector>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	struct SearchableProfileForm
 	{

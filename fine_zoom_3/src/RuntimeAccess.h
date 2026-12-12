@@ -1,6 +1,6 @@
 #pragma once
 
-namespace FineZoom3::RuntimeAccess
+namespace ReFinedZoom::RuntimeAccess
 {
 	inline RE::PlayerControls* GetPlayerControls()
 	{

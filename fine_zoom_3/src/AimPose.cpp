@@ -4,7 +4,7 @@
 #include <chrono>
 #include <cmath>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	float AimTransitionFraction(float a_elapsedSeconds, float a_durationSeconds)
 	{

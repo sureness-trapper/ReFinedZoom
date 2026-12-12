@@ -1,6 +1,6 @@
 #include "PluginUIInternal.h"
 
-namespace FineZoom3::PluginUI
+namespace ReFinedZoom::PluginUI
 {
 	namespace Detail
 	{

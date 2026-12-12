@@ -6,7 +6,7 @@
 #include <format>
 #include <limits>
 
-namespace FineZoom3::PluginUI::Detail
+namespace ReFinedZoom::PluginUI::Detail
 {
 	struct KeyOption
 	{
@@ -20,6 +20,8 @@ namespace FineZoom3::PluginUI::Detail
 		F4SEMF_DIK_LIST(SCROLL_ZOOM_KEY_OPTION)
 #undef SCROLL_ZOOM_KEY_OPTION
 	};
+	constexpr float kSettingsWindowWidth = 1100.0F;
+	constexpr float kSettingsWindowHeight = 1171.875F;
 
 	bool RenderWeaponRules(const UiProfile& a_active)
 	{
@@ -341,7 +343,9 @@ namespace FineZoom3::PluginUI::Detail
 
 	void __stdcall RenderSettingsWindow()
 	{
-		ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 1100.0F, 1171.875F }, ImGuiMCP::ImGuiCond_FirstUseEver);
+		ImGuiMCP::SetNextWindowSize(
+			ImGuiMCP::ImVec2{ kSettingsWindowWidth, kSettingsWindowHeight },
+			ImGuiMCP::ImGuiCond_FirstUseEver);
 		bool open = true;
 		if (ImGuiMCP::Begin("ReFined Zoom Settings##RefinedZoomSettings", &open, 0)) {
 			RenderSettings();

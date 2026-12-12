@@ -4,7 +4,7 @@
 #include <algorithm>
 #include <format>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	namespace
 	{

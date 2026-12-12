@@ -2,7 +2,7 @@
 
 #include <iosfwd>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	struct Settings;
 

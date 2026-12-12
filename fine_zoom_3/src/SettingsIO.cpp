@@ -12,7 +12,7 @@
 #include <ostream>
 #include <utility>
 
-namespace FineZoom3
+namespace ReFinedZoom
 {
 	namespace
 	{

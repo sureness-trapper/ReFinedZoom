@@ -15,7 +15,7 @@
 #include <variant>
 #include <vector>
 
-namespace FineZoom3::PluginUI::Detail
+namespace ReFinedZoom::PluginUI::Detail
 {
 	struct RotationAngles
 	{
