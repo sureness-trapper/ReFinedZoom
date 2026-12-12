@@ -1,0 +1,121 @@
+#pragma once
+
+#include "PluginUI.h"
+#include "Settings.h"
+#include "WeaponRulesRuntime.h"
+#include "ZoomController.h"
+#include "third_party/F4SEMenuFramework.h"
+
+#include <atomic>
+#include <cstdint>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace FineZoom3::PluginUI::Detail
+{
+	struct RotationAngles
+	{
+		float x{ 0.0F };
+		float y{ 0.0F };
+		float z{ 0.0F };
+	};
+
+	struct UiNode
+	{
+		std::string name;
+		std::string path;
+		std::uint32_t depth{ 0 };
+	};
+
+	enum class CommandType
+	{
+		kScan,
+		kSelect,
+		kApply,
+		kInsertHelper,
+		kRestore,
+		kSettings,
+		kLoadProfile,
+		kSaveProfile,
+		kCreateProfile,
+		kDuplicateProfile,
+		kDeleteProfile,
+		kCycleProfile,
+		kRefreshFormCatalog
+	};
+
+	struct Command
+	{
+		CommandType type{ CommandType::kScan };
+		std::int32_t index{ -1 };
+		RotationAngles angles;
+		Settings settings;
+		std::string name;
+		std::string sourceProfile;
+		std::uint64_t sourceGeneration{ 0 };
+	};
+
+	struct UiProfile
+	{
+		std::string name;
+		std::uint64_t generation;
+		bool active;
+	};
+
+	// Published snapshots and queued commands cross the game/render thread boundary.
+	extern std::mutex g_uiMutex;
+	extern std::vector<UiNode> g_uiNodes;
+	extern std::int32_t g_uiSelected;
+	extern bool g_uiTestActive;
+	extern std::string g_uiStatus;
+	extern std::vector<Command> g_commands;
+	extern Settings g_uiSettings;
+	extern Settings g_pendingUiSettings;
+	extern bool g_hasPendingUiSettings;
+	extern std::vector<std::string> g_uiProfiles;
+	extern std::vector<std::string> g_uiWinners;
+	extern bool g_uiWeaponAvailable;
+	extern std::string g_uiActiveProfile;
+	extern std::string g_uiRunningProfile;
+	extern std::uint64_t g_uiProfileGeneration;
+	extern std::shared_ptr<const std::vector<SearchableProfileForm>> g_uiFormCatalog;
+	extern MENU_WINDOW g_window;
+	extern MENU_WINDOW g_settingsWindow;
+
+	inline constexpr const char* kSettingsHotkeyId = "RefinedZoom.NodeDebugger";
+	inline constexpr const char* kProfileHotkeyId = "RefinedZoom.NextProfile";
+	inline constexpr const char* kChestHelperName = "RefinedZoom_ChestHelper";
+
+	RE::NiMatrix3 AddRotation(const RE::NiMatrix3& a_rotation, const RotationAngles& a_angles);
+	bool SameRotation(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs);
+	RE::NiNode* GetOrInsertChestHelper(RE::NiAVObject* a_root, RE::NiAVObject* a_target, const RE::BSFixedString& a_targetName);
+	void RestoreRotation();
+	void SuspendRotationForTest(RE::NiAVObject* a_node);
+	void MarkRotationDirty();
+	void UpdateHelperRotation(bool a_active, const AimPose& a_pose);
+	bool IsTestingHelper(RE::NiAVObject* a_root);
+	void RestoreTest();
+	void ScanNodes();
+	void SelectNode(std::int32_t a_index);
+	void ApplyTest(const RotationAngles& a_angles);
+	void ApplyToChestHelper(const RotationAngles& a_angles);
+	void PublishNodes();
+	void ResetNodes();
+	void __stdcall RenderContent();
+
+	void SetStatus(const std::string& a_status);
+	void ScheduleGameTask();
+	void QueueCommand(const Command& a_command);
+	void ProcessPendingCommands();
+	void ProcessWeaponEvents();
+	void InitializeProfileManager();
+	void ResetProfileManager();
+	void PublishProfiles(bool a_settingsChanged = false, const Settings* a_editorSettings = nullptr);
+	UiProfile SyncUiSettings();
+	void __stdcall RenderSettingsSection();
+	void __stdcall RenderSettingsWindow();
+	void __stdcall RenderWindow();
+}

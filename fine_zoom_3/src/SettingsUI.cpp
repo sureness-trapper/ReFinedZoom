@@ -1,0 +1,429 @@
+#include "PluginUIInternal.h"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <format>
+#include <limits>
+
+namespace FineZoom3::PluginUI::Detail
+{
+	struct KeyOption
+	{
+		const char* name;
+		unsigned int code;
+	};
+
+	constexpr KeyOption kKeyOptions[] = {
+#define SCROLL_ZOOM_KEY_OPTION(ident, name, code) \
+{ name, code },
+		F4SEMF_DIK_LIST(SCROLL_ZOOM_KEY_OPTION)
+#undef SCROLL_ZOOM_KEY_OPTION
+	};
+
+	bool RenderWeaponRules(const UiProfile& a_active)
+	{
+		static char search[128]{};
+		static int kind = 0;
+		static int selectedRule = -1;
+		static int selectedAttachment = -1;
+		static std::uint64_t lastGeneration = std::numeric_limits<std::uint64_t>::max();
+		static bool requestedCatalog = false;
+		if (lastGeneration != a_active.generation) {
+			lastGeneration = a_active.generation;
+			selectedRule = -1;
+			selectedAttachment = -1;
+		}
+		if (!requestedCatalog) {
+			requestedCatalog = true;
+			QueueCommand({ CommandType::kRefreshFormCatalog });
+		}
+		std::shared_ptr<const std::vector<SearchableProfileForm>> catalog;
+		{
+			std::lock_guard lock{ g_uiMutex };
+			catalog = g_uiFormCatalog;
+		}
+		const auto formLabel = [&](const ProfileForm& form, bool weapon) {
+			if (catalog) {
+				const auto found = std::find_if(catalog->begin(), catalog->end(), [&](const auto& entry) {
+					return entry.weapon == weapon && SameProfileForm(entry.form, form);
+				});
+				if (found != catalog->end()) {
+					return found->label;
+				}
+			}
+			return std::format("{} | {:06X}", form.plugin, form.localId);
+		};
+		bool changed = false;
+		auto& rules = g_uiSettings.weaponRules;
+		if (selectedRule >= static_cast<int>(rules.size())) {
+			selectedRule = -1;
+			selectedAttachment = -1;
+		}
+		ImGuiMCP::Separator();
+		ImGuiMCP::Text("Weapon rules");
+		ImGuiMCP::TextWrapped("A profile without rules matches every weapon. A rule requires its weapon and all listed attachments.");
+		ImGuiMCP::BeginDisabled(a_active.name.empty());
+		if (ImGuiMCP::BeginListBox("##WeaponRules", ImGuiMCP::ImVec2{ -1.0F, 110.0F })) {
+			for (std::size_t i = 0; i < rules.size(); ++i) {
+				const auto label = formLabel(rules[i].weapon, true) + "##Rule" + std::to_string(i);
+				if (ImGuiMCP::Selectable(label.c_str(), selectedRule == static_cast<int>(i))) {
+					selectedRule = static_cast<int>(i);
+					selectedAttachment = -1;
+				}
+			}
+			ImGuiMCP::EndListBox();
+		}
+		ImGuiMCP::BeginDisabled(selectedRule < 0);
+		if (ImGuiMCP::Button("Remove weapon rule")) {
+			rules.erase(rules.begin() + selectedRule);
+			selectedRule = -1;
+			selectedAttachment = -1;
+			changed = true;
+		}
+		ImGuiMCP::EndDisabled();
+		if (selectedRule >= 0) {
+			auto& attachments = rules[selectedRule].attachments;
+			if (selectedAttachment >= static_cast<int>(attachments.size())) {
+				selectedAttachment = -1;
+			}
+			ImGuiMCP::Text("Required attachments");
+			if (ImGuiMCP::BeginListBox("##RequiredAttachments", ImGuiMCP::ImVec2{ -1.0F, 100.0F })) {
+				for (std::size_t i = 0; i < attachments.size(); ++i) {
+					const auto label = formLabel(attachments[i], false) + "##Attachment" + std::to_string(i);
+					if (ImGuiMCP::Selectable(label.c_str(), selectedAttachment == static_cast<int>(i))) {
+						selectedAttachment = static_cast<int>(i);
+					}
+				}
+				ImGuiMCP::EndListBox();
+			}
+			ImGuiMCP::BeginDisabled(selectedAttachment < 0);
+			if (ImGuiMCP::Button("Remove attachment")) {
+				attachments.erase(attachments.begin() + selectedAttachment);
+				selectedAttachment = -1;
+				changed = true;
+			}
+			ImGuiMCP::EndDisabled();
+		}
+		const char* kinds[] = { "Weapons", "Attachments" };
+		if (ImGuiMCP::BeginCombo("Search type", kinds[kind], 0)) {
+			for (int i = 0; i < 2; ++i) {
+				if (ImGuiMCP::Selectable(kinds[i], i == kind)) {
+					kind = i;
+				}
+			}
+			ImGuiMCP::EndCombo();
+		}
+		ImGuiMCP::InputText("Search##RuleSearch", search, sizeof(search), 0, nullptr, nullptr);
+		ImGuiMCP::SameLine();
+		if (ImGuiMCP::Button("Refresh records")) {
+			QueueCommand({ CommandType::kRefreshFormCatalog });
+		}
+		ImGuiMCP::TextWrapped(kind == 1 && selectedRule < 0 ?
+			"Select a weapon rule before adding attachments." :
+			"Search by name, editor ID, plugin or hexadecimal local form ID; select a result to add it.");
+		ImGuiMCP::TextWrapped("Enter at least two characters. Showing up to 100 matches.");
+		const std::string query{ search };
+		const auto containsInsensitive = [](const std::string& value, const std::string& needle) {
+			return std::search(value.begin(), value.end(), needle.begin(), needle.end(), [](unsigned char a, unsigned char b) {
+				return std::tolower(a) == std::tolower(b);
+			}) != value.end();
+		};
+		static std::shared_ptr<const std::vector<SearchableProfileForm>> searchedCatalog;
+		static std::string lastSearch;
+		static int lastKind = -1;
+		static std::vector<std::size_t> searchResults;
+		if (catalog != searchedCatalog || query != lastSearch || kind != lastKind) {
+			searchedCatalog = catalog;
+			lastSearch = query;
+			lastKind = kind;
+			searchResults.clear();
+			if (catalog && query.size() >= 2) {
+				for (std::size_t i = 0; i < catalog->size() && searchResults.size() < 100; ++i) {
+					const auto& entry = (*catalog)[i];
+					if (entry.weapon == (kind == 0) && containsInsensitive(entry.label, query)) {
+						searchResults.push_back(i);
+					}
+				}
+			}
+		}
+		ImGuiMCP::BeginDisabled(query.size() < 2 || (kind == 1 && selectedRule < 0));
+		if (ImGuiMCP::BeginListBox("##RuleSearchResults", ImGuiMCP::ImVec2{ -1.0F, 180.0F })) {
+			if (catalog) {
+				for (const auto i : searchResults) {
+					const auto& entry = (*catalog)[i];
+					if (ImGuiMCP::Selectable(entry.label.c_str(), false)) {
+						if (kind == 0) {
+							rules.push_back({ entry.form, {} });
+							selectedRule = static_cast<int>(rules.size()) - 1;
+							selectedAttachment = -1;
+							changed = true;
+						} else if (selectedRule >= 0) {
+							auto& attachments = rules[selectedRule].attachments;
+							if (std::none_of(attachments.begin(), attachments.end(), [&](const auto& attachment) {
+									return SameProfileForm(attachment, entry.form);
+								})) {
+								attachments.push_back(entry.form);
+								changed = true;
+							}
+						}
+					}
+				}
+			}
+			ImGuiMCP::EndListBox();
+		}
+		ImGuiMCP::EndDisabled();
+		ImGuiMCP::EndDisabled();
+		return changed;
+	}
+
+	bool RenderProfiles(const UiProfile& a_active)
+	{
+		static char nameBuffer[65]{};
+		static std::string suggestedName;
+		static int filter = 0;
+
+		std::vector<std::string> profiles;
+		std::vector<std::string> winners;
+		bool weaponAvailable;
+		{
+			std::lock_guard lock{ g_uiMutex };
+			profiles = g_uiProfiles;
+			winners = g_uiWinners;
+			weaponAvailable = g_uiWeaponAvailable;
+		}
+
+		const auto nextName = NextProfileName(profiles);
+		if (suggestedName.empty() || (nameBuffer == suggestedName && nextName != suggestedName)) {
+			std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", nextName.c_str());
+			suggestedName = nextName;
+		}
+
+		if (!weaponAvailable) {
+			ImGuiMCP::TextWrapped("No equipped weapon available for rule matching. Check the log if a weapon is equipped.");
+		}
+		const char* filterNames[] = { "All profiles", "Active profiles", "Inactive profiles" };
+		if (ImGuiMCP::BeginCombo("Filter##ProfileFilter", filterNames[filter], 0)) {
+			for (int i = 0; i < 3; ++i) {
+				if (ImGuiMCP::Selectable(filterNames[i], filter == i)) {
+					filter = i;
+				}
+			}
+			ImGuiMCP::EndCombo();
+		}
+		if (ImGuiMCP::BeginListBox("##ProfileList", ImGuiMCP::ImVec2{ -1.0F, 250.0F })) {
+			for (const auto& profile : profiles) {
+				const bool winner = std::any_of(winners.begin(), winners.end(), [&](const auto& name) {
+					return SameProfileName(profile, name);
+				});
+				if ((filter == 1 && !winner) || (filter == 2 && winner)) {
+					continue;
+				}
+				const auto label = ProfileDisplayName(profile);
+				if (ImGuiMCP::Selectable(label.c_str(), profile == a_active.name, 0, ImGuiMCP::ImVec2{ 0.0F, 0.0F }) &&
+					(!SameProfileName(profile, a_active.name) || !a_active.active)) {
+					QueueCommand({ CommandType::kLoadProfile, -1, {}, {}, profile });
+				}
+			}
+			ImGuiMCP::EndListBox();
+		}
+		ImGuiMCP::BeginDisabled(a_active.name.empty());
+		if (ImGuiMCP::Button("Delete") && !a_active.name.empty()) {
+			QueueCommand({ CommandType::kDeleteProfile, -1, {}, {}, a_active.name });
+		}
+		ImGuiMCP::EndDisabled();
+		ImGuiMCP::SameLine();
+		ImGuiMCP::BeginDisabled(a_active.name.empty());
+		if (ImGuiMCP::Button("Save")) {
+			if (ValidSettings(g_uiSettings)) {
+				QueueCommand({ CommandType::kSaveProfile, -1, {}, g_uiSettings, a_active.name, a_active.name, a_active.generation });
+			} else {
+				SetStatus("Invalid settings; profile was not saved.");
+			}
+		}
+		ImGuiMCP::EndDisabled();
+		ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
+		if (ImGuiMCP::Button("Create new profile")) {
+			QueueCommand({ CommandType::kCreateProfile, -1, {}, {}, nameBuffer });
+		}
+		ImGuiMCP::SameLine();
+		if (ImGuiMCP::Button("Duplicate current profile")) {
+			if (ValidSettings(g_uiSettings)) {
+				QueueCommand({ CommandType::kDuplicateProfile, -1, {}, g_uiSettings, nameBuffer, a_active.name, a_active.generation });
+			} else {
+				SetStatus("Invalid settings; profile was not duplicated.");
+			}
+		}
+		if (a_active.name.empty()) {
+			ImGuiMCP::TextWrapped("No profile selected; changes are temporary.");
+		} else {
+			ImGuiMCP::TextWrapped("Changes are not saved automatically. Save before switching profiles.");
+		}
+		if (!a_active.active) {
+			ImGuiMCP::TextWrapped("Editing only; this profile is not active.");
+		}
+		ImGuiMCP::TextWrapped("Selecting an active profile activates it; inactive profiles open for editing only.");
+		bool changed = RenderWeaponRules(a_active);
+		ImGuiMCP::Separator();
+		ImGuiMCP::BeginDisabled(a_active.name.empty());
+		changed |= ImGuiMCP::Checkbox("Power armor only", &g_uiSettings.powerArmorOnly);
+		changed |= ImGuiMCP::InputInt("Layer", &g_uiSettings.layer);
+		changed |= ImGuiMCP::InputInt("Priority", &g_uiSettings.priority);
+		ImGuiMCP::EndDisabled();
+		ImGuiMCP::TextWrapped("Highest priority wins each layer. Save changes to update cycling.");
+		ImGuiMCP::Separator();
+		return changed;
+	}
+
+	void __stdcall RenderSettings()
+	{
+		const auto active = SyncUiSettings();
+		ImGuiMCP::ImVec2 available;
+		ImGuiMCP::GetContentRegionAvail(&available);
+		bool changed = false;
+		if (ImGuiMCP::BeginChild("##ProfilesPanel", ImGuiMCP::ImVec2{ available.x * 0.5F, 0.0F }, 0, 0)) {
+			changed = RenderProfiles(active);
+		}
+		ImGuiMCP::EndChild();
+		ImGuiMCP::SameLine();
+		const bool showSettings = ImGuiMCP::BeginChild("##SettingsPanel", ImGuiMCP::ImVec2{ 0.0F, 0.0F }, 0, 0);
+		if (showSettings) {
+			changed |= ImGuiMCP::Checkbox("Static optics", &g_uiSettings.staticOptics);
+			changed |= ImGuiMCP::Checkbox("See Through Scopes", &g_uiSettings.seeThroughScopes);
+			changed |= ImGuiMCP::InputFloat("Multiplier step", &g_uiSettings.zoomStep, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::Checkbox("Remember zoom level", &g_uiSettings.rememberZoomLevel);
+			changed |= ImGuiMCP::Checkbox("Absolute zoom limits", &g_uiSettings.absoluteZoomLimits);
+			const bool minimumChanged = ImGuiMCP::InputFloat(
+				g_uiSettings.absoluteZoomLimits ? "Minimum zoom multiplier" : "Minimum zoom ratio",
+				&g_uiSettings.minZoomRatio, 0.1F, 1.0F, kZoomLimitFormat);
+			const bool maximumChanged = ImGuiMCP::InputFloat(
+				g_uiSettings.absoluteZoomLimits ? "Maximum zoom multiplier" : "Maximum zoom ratio",
+				&g_uiSettings.maxZoomRatio, 0.1F, 1.0F, kZoomLimitFormat);
+			if (minimumChanged || maximumChanged) {
+				NormalizeEditedZoomLimits(g_uiSettings.minZoomRatio, g_uiSettings.maxZoomRatio, minimumChanged);
+				changed = true;
+			}
+			ImGuiMCP::TextWrapped(g_uiSettings.absoluteZoomLimits ?
+				"Limits are absolute weapon zoom multipliers." :
+				"Zoom ratios are relative to the weapon's original multiplier.");
+			ImGuiMCP::Separator();
+			changed |= ImGuiMCP::InputFloat("Camera offset X", &g_uiSettings.offsetX, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::InputFloat("Camera offset Y", &g_uiSettings.offsetY, 0.1F, 1.0F, "%.3f");
+			changed |= ImGuiMCP::InputFloat("Camera offset Z", &g_uiSettings.offsetZ, 0.1F, 1.0F, "%.3f");
+			ImGuiMCP::TextWrapped("Offsets are added to the weapon's original camera offset while aiming.");
+			ImGuiMCP::Separator();
+			changed |= ImGuiMCP::InputFloat("Yaw", &g_uiSettings.yaw, 0.1F, 10.0F, "%.1f");
+			changed |= ImGuiMCP::InputFloat("Pitch", &g_uiSettings.pitch, 0.1F, 10.0F, "%.1f");
+			changed |= ImGuiMCP::InputFloat("Roll", &g_uiSettings.roll, 1.0F, 10.0F, "%.1f");
+			if (!ValidSettings(g_uiSettings)) {
+				ImGuiMCP::TextWrapped("Step and zoom limits must be positive, maximum must be at least minimum, and angles must be between -180 and 180.");
+			}
+			std::string status;
+			{
+				std::lock_guard lock{ g_uiMutex };
+				status = g_uiStatus;
+			}
+			if (!status.empty()) {
+				ImGuiMCP::TextWrapped("%s", status.c_str());
+			}
+			if (g_settingsWindow && g_settingsWindow->IsOpen.load()) {
+				if (ImGuiMCP::Button("Close")) {
+					g_settingsWindow->IsOpen = false;
+					ScheduleGameTask();
+				}
+			}
+		}
+		ImGuiMCP::EndChild();
+		if (changed && ValidSettings(g_uiSettings)) {
+			QueueCommand({ CommandType::kSettings, -1, {}, g_uiSettings, {}, active.name, active.generation });
+		}
+	}
+
+	void __stdcall RenderSettingsWindow()
+	{
+		ImGuiMCP::SetNextWindowSize(ImGuiMCP::ImVec2{ 1100.0F, 1171.875F }, ImGuiMCP::ImGuiCond_FirstUseEver);
+		bool open = true;
+		if (ImGuiMCP::Begin("ReFined Zoom Settings##RefinedZoomSettings", &open, 0)) {
+			RenderSettings();
+		}
+		ImGuiMCP::End();
+		if (!open && g_settingsWindow) {
+			g_settingsWindow->IsOpen = false;
+		}
+		ScheduleGameTask();
+	}
+
+	void RenderHotkeyPicker(const char* a_title, const char* a_id, bool a_allowMouse = false)
+	{
+		ImGuiMCP::PushID(a_id);
+		ImGuiMCP::Text("%s", a_title);
+		const auto currentKey = F4SEMenuFramework::Hotkeys::GetBinding(a_id);
+		auto currentMods = F4SEMenuFramework::Hotkeys::GetModifiers(a_id);
+		const char* preview = "UNKNOWN";
+		for (const auto& option : kKeyOptions) {
+			if (option.code == currentKey) {
+				preview = option.name;
+				break;
+			}
+		}
+
+		bool modsChanged = false;
+		const auto modifierBox = [&](const char* a_label, unsigned int a_mask) {
+			bool enabled = (currentMods & a_mask) != 0;
+			if (ImGuiMCP::Checkbox(a_label, &enabled)) {
+				currentMods = enabled ? (currentMods | a_mask) : (currentMods & ~a_mask);
+				modsChanged = true;
+			}
+			ImGuiMCP::SameLine();
+		};
+		modifierBox("Ctrl", HotkeyMod::Ctrl);
+		modifierBox("Shift", HotkeyMod::Shift);
+		modifierBox("Alt", HotkeyMod::Alt);
+		ImGuiMCP::NewLine();
+
+		auto newKey = currentKey;
+		if (ImGuiMCP::BeginCombo("Key##SettingsHotkey", preview, 0)) {
+			for (const auto& option : kKeyOptions) {
+				if (option.code == 0 || (option.code >= 256 &&
+						(!a_allowMouse || (option.code != DIK::Mouse4 && option.code != DIK::Mouse5)))) {
+					continue;
+				}
+				if (ImGuiMCP::Selectable(option.name, option.code == currentKey, 0, ImGuiMCP::ImVec2{ 0.0F, 0.0F })) {
+					newKey = option.code;
+					modsChanged = true;
+				}
+			}
+			ImGuiMCP::EndCombo();
+		}
+
+		if (modsChanged) {
+			if (F4SEMenuFramework::Hotkeys::HasConflictWithModifiers(newKey, currentMods, a_id)) {
+				ImGuiMCP::TextWrapped("That key is already bound by another hotkey; the binding was not changed.");
+			} else {
+				F4SEMenuFramework::Hotkeys::SetBindingWithModifiers(a_id, newKey, currentMods);
+			}
+		}
+		ImGuiMCP::PopID();
+	}
+
+	void __stdcall RenderSettingsSection()
+	{
+		if (ImGuiMCP::Button("Open Settings") && g_settingsWindow) {
+			g_settingsWindow->IsOpen = true;
+			ScheduleGameTask();
+		}
+
+		ImGuiMCP::Separator();
+		bool debugLogging = DebugLoggingEnabled();
+		if (ImGuiMCP::Checkbox("Debug logging", &debugLogging) && !SetDebugLogging(debugLogging)) {
+			logger::error("Cannot save the debug logging setting");
+		}
+		ImGuiMCP::Separator();
+		RenderHotkeyPicker("Open settings key", kSettingsHotkeyId);
+		ImGuiMCP::Separator();
+		RenderHotkeyPicker("Next profile key", kProfileHotkeyId, true);
+		ImGuiMCP::TextWrapped("Mouse 4/5 bindings may also trigger the game's assigned actions.");
+		ImGuiMCP::TextWrapped("Bindings are saved by F4SE Menu Framework.");
+	}
+
+}
