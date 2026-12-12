@@ -12,6 +12,7 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 namespace FineZoom3::PluginUI::Detail
@@ -30,33 +31,45 @@ namespace FineZoom3::PluginUI::Detail
 		std::uint32_t depth{ 0 };
 	};
 
-	enum class CommandType
+	namespace Commands
 	{
-		kScan,
-		kSelect,
-		kApply,
-		kInsertHelper,
-		kRestore,
-		kSettings,
-		kLoadProfile,
-		kSaveProfile,
-		kCreateProfile,
-		kDuplicateProfile,
-		kDeleteProfile,
-		kCycleProfile,
-		kRefreshFormCatalog
-	};
+		struct Scan {};
+		struct Select { std::int32_t index; };
+		struct Apply { RotationAngles angles; };
+		struct InsertHelper { RotationAngles angles; };
+		struct Restore {};
+		struct UpdateSettings
+		{
+			Settings settings;
+			std::string sourceProfile;
+			std::uint64_t sourceGeneration;
+		};
+		struct LoadProfile { std::string name; };
+		struct SaveProfile
+		{
+			Settings settings;
+			std::string name;
+			std::string sourceProfile;
+			std::uint64_t sourceGeneration;
+		};
+		struct CreateProfile { std::string name; };
+		struct DuplicateProfile
+		{
+			Settings settings;
+			std::string name;
+			std::string sourceProfile;
+			std::uint64_t sourceGeneration;
+		};
+		struct DeleteProfile { std::string name; };
+		struct CycleProfile {};
+		struct RefreshFormCatalog {};
+	}
 
-	struct Command
-	{
-		CommandType type{ CommandType::kScan };
-		std::int32_t index{ -1 };
-		RotationAngles angles;
-		Settings settings;
-		std::string name;
-		std::string sourceProfile;
-		std::uint64_t sourceGeneration{ 0 };
-	};
+	using Command = std::variant<Commands::Scan, Commands::Select, Commands::Apply,
+		Commands::InsertHelper, Commands::Restore, Commands::UpdateSettings,
+		Commands::LoadProfile, Commands::SaveProfile, Commands::CreateProfile,
+		Commands::DuplicateProfile, Commands::DeleteProfile, Commands::CycleProfile,
+		Commands::RefreshFormCatalog>;
 
 	struct UiProfile
 	{

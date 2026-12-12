@@ -36,7 +36,7 @@ namespace FineZoom3::PluginUI::Detail
 		}
 		if (!requestedCatalog) {
 			requestedCatalog = true;
-			QueueCommand({ CommandType::kRefreshFormCatalog });
+			QueueCommand(Commands::RefreshFormCatalog{});
 		}
 		std::shared_ptr<const std::vector<SearchableProfileForm>> catalog;
 		{
@@ -117,7 +117,7 @@ namespace FineZoom3::PluginUI::Detail
 		ImGuiMCP::InputText("Search##RuleSearch", search, sizeof(search), 0, nullptr, nullptr);
 		ImGuiMCP::SameLine();
 		if (ImGuiMCP::Button("Refresh records")) {
-			QueueCommand({ CommandType::kRefreshFormCatalog });
+			QueueCommand(Commands::RefreshFormCatalog{});
 		}
 		ImGuiMCP::TextWrapped(kind == 1 && selectedRule < 0 ?
 			"Select a weapon rule before adding attachments." :
@@ -222,21 +222,21 @@ namespace FineZoom3::PluginUI::Detail
 				const auto label = ProfileDisplayName(profile);
 				if (ImGuiMCP::Selectable(label.c_str(), profile == a_active.name, 0, ImGuiMCP::ImVec2{ 0.0F, 0.0F }) &&
 					(!SameProfileName(profile, a_active.name) || !a_active.active)) {
-					QueueCommand({ CommandType::kLoadProfile, -1, {}, {}, profile });
+					QueueCommand(Commands::LoadProfile{ profile });
 				}
 			}
 			ImGuiMCP::EndListBox();
 		}
 		ImGuiMCP::BeginDisabled(a_active.name.empty());
 		if (ImGuiMCP::Button("Delete") && !a_active.name.empty()) {
-			QueueCommand({ CommandType::kDeleteProfile, -1, {}, {}, a_active.name });
+			QueueCommand(Commands::DeleteProfile{ a_active.name });
 		}
 		ImGuiMCP::EndDisabled();
 		ImGuiMCP::SameLine();
 		ImGuiMCP::BeginDisabled(a_active.name.empty());
 		if (ImGuiMCP::Button("Save")) {
 			if (ValidSettings(g_uiSettings)) {
-				QueueCommand({ CommandType::kSaveProfile, -1, {}, g_uiSettings, a_active.name, a_active.name, a_active.generation });
+				QueueCommand(Commands::SaveProfile{ g_uiSettings, a_active.name, a_active.name, a_active.generation });
 			} else {
 				SetStatus("Invalid settings; profile was not saved.");
 			}
@@ -244,12 +244,12 @@ namespace FineZoom3::PluginUI::Detail
 		ImGuiMCP::EndDisabled();
 		ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
 		if (ImGuiMCP::Button("Create new profile")) {
-			QueueCommand({ CommandType::kCreateProfile, -1, {}, {}, nameBuffer });
+			QueueCommand(Commands::CreateProfile{ nameBuffer });
 		}
 		ImGuiMCP::SameLine();
 		if (ImGuiMCP::Button("Duplicate current profile")) {
 			if (ValidSettings(g_uiSettings)) {
-				QueueCommand({ CommandType::kDuplicateProfile, -1, {}, g_uiSettings, nameBuffer, a_active.name, a_active.generation });
+				QueueCommand(Commands::DuplicateProfile{ g_uiSettings, nameBuffer, a_active.name, a_active.generation });
 			} else {
 				SetStatus("Invalid settings; profile was not duplicated.");
 			}
@@ -335,7 +335,7 @@ namespace FineZoom3::PluginUI::Detail
 		}
 		ImGuiMCP::EndChild();
 		if (changed && ValidSettings(g_uiSettings)) {
-			QueueCommand({ CommandType::kSettings, -1, {}, g_uiSettings, {}, active.name, active.generation });
+			QueueCommand(Commands::UpdateSettings{ g_uiSettings, active.name, active.generation });
 		}
 	}
 

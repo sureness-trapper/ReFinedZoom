@@ -319,176 +319,206 @@ namespace FineZoom3::PluginUI::Detail
 		}
 	}
 
-	void RunCommand(const Command& a_command)
+	void RunCommand(const Commands::Scan&)
 	{
-		switch (a_command.type) {
-		case CommandType::kScan:
-			ScanNodes();
-			break;
-		case CommandType::kSelect:
-			SelectNode(a_command.index);
-			break;
-		case CommandType::kApply:
-			if (AnglesInRange(a_command.angles)) {
-				ApplyTest(a_command.angles);
-			} else {
-				SetStatus("Enter pitch, yaw, and roll from -180 to 180 degrees.");
-			}
-			break;
-		case CommandType::kInsertHelper:
-			if (AnglesInRange(a_command.angles)) {
-				ApplyToChestHelper(a_command.angles);
-			} else {
-				SetStatus("Enter pitch, yaw, and roll from -180 to 180 degrees.");
-			}
-			break;
-		case CommandType::kRestore:
-			RestoreTest();
-			SetStatus("Test rotation restored where possible; the helper remains as an identity pass-through.");
-			PublishNodes();
-			break;
-		case CommandType::kSettings:
-			if (a_command.sourceGeneration == g_profileGeneration &&
-				SameProfileName(a_command.sourceProfile, g_editProfile)) {
-				if (SameProfileName(g_editProfile, GetActiveProfile())) {
-					Settings applied = a_command.settings;
-					applied.layer = GetSettings().layer;
-					applied.priority = GetSettings().priority;
-					applied.weaponRules = GetSettings().weaponRules;
-					applied.powerArmorOnly = GetSettings().powerArmorOnly;
-					ApplySettings(applied);
-				}
-			} else {
-				SetStatus("Profile changed before the edit was applied; edit the active profile again.");
-			}
-			break;
-		case CommandType::kLoadProfile:
-			{
-				UpdateWeaponProfile(true);
-				std::vector<ProfileCandidate> profiles;
-				if (!ReadLayerCandidates(profiles)) {
-					break;
-				}
-				const auto winners = g_equippedProfileWeapon ?
-					WinningProfileLayers(profiles, *g_equippedProfileWeapon) : std::vector<ProfileCandidate>{};
-				const auto selected = std::find_if(winners.begin(), winners.end(), [&](const auto& candidate) {
-					return SameProfileName(candidate.name, a_command.name);
-				});
-				if (selected != winners.end()) {
-					if (SameProfileName(a_command.name, GetActiveProfile())) {
-						EditProfileByName(a_command.name);
-					} else {
-						LoadProfileByName(a_command.name);
-					}
-				} else {
-					EditProfileByName(a_command.name);
-				}
-			}
-			break;
-		case CommandType::kCycleProfile:
-			UpdateWeaponProfile(true);
-			CycleProfile();
-			break;
-		case CommandType::kRefreshFormCatalog: {
-			auto catalog = std::make_shared<const std::vector<SearchableProfileForm>>(ReadProfileFormCatalog());
-			if (catalog->empty()) {
-				SetStatus("Could not read game records. Open settings after loading a game and retry.");
-				logger::error("Cannot build weapon rule catalog: no game records available");
-			}
-			std::lock_guard lock{ g_uiMutex };
-			g_uiFormCatalog = std::move(catalog);
-			break;
+		ScanNodes();
+	}
+
+	void RunCommand(const Commands::Select& a_command)
+	{
+		SelectNode(a_command.index);
+	}
+
+	void RunCommand(const Commands::Apply& a_command)
+	{
+		if (AnglesInRange(a_command.angles)) {
+			ApplyTest(a_command.angles);
+		} else {
+			SetStatus("Enter pitch, yaw, and roll from -180 to 180 degrees.");
 		}
-		case CommandType::kCreateProfile:
-		case CommandType::kDuplicateProfile: {
-			const bool duplicate = a_command.type == CommandType::kDuplicateProfile;
-			Settings newSettings = duplicate ? a_command.settings : Settings{};
-			if (!ValidProfileName(a_command.name)) {
-				SetStatus("Profile names may use letters, digits, spaces, '-' and '_' (up to 64 characters).");
-			} else if (duplicate && (a_command.sourceGeneration != g_profileGeneration ||
-						   !SameProfileName(a_command.sourceProfile, g_editProfile))) {
-				SetStatus("Profile changed before duplication; try again.");
-			} else if (!ValidSettings(newSettings)) {
-				SetStatus("Settings are invalid for the current weapon; profile was not created.");
-			} else {
-				if (CreateProfile(a_command.name, newSettings)) {
-					if (GetActiveProfile().empty()) {
-						if (!ActivateLoadedProfile(a_command.name, newSettings)) {
-							SetStatus("Profile was created, but could not be activated. Check the log.");
-							PublishProfiles();
-							break;
-						}
-					} else {
-						EditProfileByName(a_command.name);
-					}
-					SetStatus("Created profile '" + a_command.name + "'.");
-					PublishProfiles();
-				} else {
-					SetStatus("Could not create profile '" + a_command.name + "'. Use a unique name and check the log.");
-				}
-			}
-			break;
+	}
+
+	void RunCommand(const Commands::InsertHelper& a_command)
+	{
+		if (AnglesInRange(a_command.angles)) {
+			ApplyToChestHelper(a_command.angles);
+		} else {
+			SetStatus("Enter pitch, yaw, and roll from -180 to 180 degrees.");
 		}
-		case CommandType::kSaveProfile:
-		{
-			Settings savedSettings;
-			if (a_command.sourceGeneration != g_profileGeneration ||
-				!SameProfileName(a_command.sourceProfile, g_editProfile)) {
-				SetStatus("Profile changed before saving; try again.");
-			} else if (!ValidSettings(a_command.settings) ||
-				(SameProfileName(a_command.name, GetActiveProfile()) && !CanApplyZoomSettings(a_command.settings))) {
-				SetStatus("Settings are invalid for the current weapon; profile was not saved.");
-			} else if (!LoadProfile(a_command.name, savedSettings)) {
-				SetStatus("Could not read profile before saving. Check the log.");
-			} else if (SaveProfile(a_command.name, a_command.settings)) {
-				if (SameProfileName(a_command.name, GetActiveProfile())) {
-					ApplySettings(a_command.settings);
-				} else if (!a_command.settings.rememberZoomLevel) {
-					ForgetProfileZoom(a_command.name);
-				}
-				PublishProfiles();
-				SetStatus("Saved profile '" + ProfileDisplayName(a_command.name) + "'.");
-				UpdateWeaponProfile(true);
-			} else {
-				SetStatus("Could not save profile '" + ProfileDisplayName(a_command.name) + "'. Check the log.");
+	}
+
+	void RunCommand(const Commands::Restore&)
+	{
+		RestoreTest();
+		SetStatus("Test rotation restored where possible; the helper remains as an identity pass-through.");
+		PublishNodes();
+	}
+
+	void RunCommand(const Commands::UpdateSettings& a_command)
+	{
+		if (a_command.sourceGeneration == g_profileGeneration &&
+			SameProfileName(a_command.sourceProfile, g_editProfile)) {
+			if (SameProfileName(g_editProfile, GetActiveProfile())) {
+				Settings applied = a_command.settings;
+				applied.layer = GetSettings().layer;
+				applied.priority = GetSettings().priority;
+				applied.weaponRules = GetSettings().weaponRules;
+				applied.powerArmorOnly = GetSettings().powerArmorOnly;
+				ApplySettings(applied);
 			}
-			break;
+		} else {
+			SetStatus("Profile changed before the edit was applied; edit the active profile again.");
 		}
-		case CommandType::kDeleteProfile: {
-			bool switchedFromDeleted = false;
+	}
+
+	void RunCommand(const Commands::LoadProfile& a_command)
+	{
+		UpdateWeaponProfile(true);
+		std::vector<ProfileCandidate> profiles;
+		if (!ReadLayerCandidates(profiles)) {
+			return;
+		}
+		const auto winners = g_equippedProfileWeapon ?
+			WinningProfileLayers(profiles, *g_equippedProfileWeapon) : std::vector<ProfileCandidate>{};
+		const auto selected = std::find_if(winners.begin(), winners.end(), [&](const auto& candidate) {
+			return SameProfileName(candidate.name, a_command.name);
+		});
+		if (selected != winners.end()) {
 			if (SameProfileName(a_command.name, GetActiveProfile())) {
-				std::vector<ProfileCandidate> profiles;
-				if (!ReadLayerCandidates(profiles)) {
-					break;
-				}
-				profiles.erase(std::remove_if(profiles.begin(), profiles.end(), [&](const auto& candidate) {
-					return SameProfileName(candidate.name, a_command.name);
-				}), profiles.end());
-				const auto winners = g_equippedProfileWeapon ?
-					WinningProfileLayers(profiles, *g_equippedProfileWeapon) : std::vector<ProfileCandidate>{};
-				const bool switched = winners.empty() ?
-					ActivateLoadedProfile({}, Settings{}) : LoadProfileByName(winners.front().name);
-				if (!switched) {
-					SetStatus("Could not switch profiles; profile was not deleted. Check the log.");
-					break;
-				}
-				switchedFromDeleted = true;
-			}
-			if (DeleteProfile(a_command.name)) {
-				ForgetProfileZoom(a_command.name);
-				if (SameProfileName(g_editProfile, a_command.name)) {
-					EditProfileByName(GetActiveProfile());
-				}
-				SetStatus("Deleted profile '" + a_command.name + "'.");
+				EditProfileByName(a_command.name);
 			} else {
-				SetStatus(switchedFromDeleted ?
-					"Could not delete profile; the active profile was changed. Check the log." :
-					"Could not delete profile '" + a_command.name + "'. Check the log.");
+				LoadProfileByName(a_command.name);
+			}
+		} else {
+			EditProfileByName(a_command.name);
+		}
+	}
+
+	void RunCommand(const Commands::CycleProfile&)
+	{
+		UpdateWeaponProfile(true);
+		CycleProfile();
+	}
+
+	void RunCommand(const Commands::RefreshFormCatalog&)
+	{
+		auto catalog = std::make_shared<const std::vector<SearchableProfileForm>>(ReadProfileFormCatalog());
+		if (catalog->empty()) {
+			SetStatus("Could not read game records. Open settings after loading a game and retry.");
+			logger::error("Cannot build weapon rule catalog: no game records available");
+		}
+		std::lock_guard lock{ g_uiMutex };
+		g_uiFormCatalog = std::move(catalog);
+	}
+
+	bool CheckNewProfileName(const std::string& a_name)
+	{
+		if (ValidProfileName(a_name)) {
+			return true;
+		}
+		SetStatus("Profile names may use letters, digits, spaces, '-' and '_' (up to 64 characters).");
+		return false;
+	}
+
+	void CreateNamedProfile(const std::string& a_name, const Settings& a_settings)
+	{
+		if (!ValidSettings(a_settings)) {
+			SetStatus("Settings are invalid for the current weapon; profile was not created.");
+		} else if (CreateProfile(a_name, a_settings)) {
+			if (GetActiveProfile().empty()) {
+				if (!ActivateLoadedProfile(a_name, a_settings)) {
+					SetStatus("Profile was created, but could not be activated. Check the log.");
+					PublishProfiles();
+					return;
+				}
+			} else {
+				EditProfileByName(a_name);
+			}
+			SetStatus("Created profile '" + a_name + "'.");
+			PublishProfiles();
+		} else {
+			SetStatus("Could not create profile '" + a_name + "'. Use a unique name and check the log.");
+		}
+	}
+
+	void RunCommand(const Commands::CreateProfile& a_command)
+	{
+		if (CheckNewProfileName(a_command.name)) {
+			CreateNamedProfile(a_command.name, Settings{});
+		}
+	}
+
+	void RunCommand(const Commands::DuplicateProfile& a_command)
+	{
+		if (!CheckNewProfileName(a_command.name)) {
+			return;
+		}
+		if (a_command.sourceGeneration != g_profileGeneration ||
+			!SameProfileName(a_command.sourceProfile, g_editProfile)) {
+			SetStatus("Profile changed before duplication; try again.");
+		} else {
+			CreateNamedProfile(a_command.name, a_command.settings);
+		}
+	}
+
+	void RunCommand(const Commands::SaveProfile& a_command)
+	{
+		Settings savedSettings;
+		if (a_command.sourceGeneration != g_profileGeneration ||
+			!SameProfileName(a_command.sourceProfile, g_editProfile)) {
+			SetStatus("Profile changed before saving; try again.");
+		} else if (!ValidSettings(a_command.settings) ||
+			(SameProfileName(a_command.name, GetActiveProfile()) && !CanApplyZoomSettings(a_command.settings))) {
+			SetStatus("Settings are invalid for the current weapon; profile was not saved.");
+		} else if (!LoadProfile(a_command.name, savedSettings)) {
+			SetStatus("Could not read profile before saving. Check the log.");
+		} else if (SaveProfile(a_command.name, a_command.settings)) {
+			if (SameProfileName(a_command.name, GetActiveProfile())) {
+				ApplySettings(a_command.settings);
+			} else if (!a_command.settings.rememberZoomLevel) {
+				ForgetProfileZoom(a_command.name);
 			}
 			PublishProfiles();
-			break;
+			SetStatus("Saved profile '" + ProfileDisplayName(a_command.name) + "'.");
+			UpdateWeaponProfile(true);
+		} else {
+			SetStatus("Could not save profile '" + ProfileDisplayName(a_command.name) + "'. Check the log.");
 		}
+	}
+
+	void RunCommand(const Commands::DeleteProfile& a_command)
+	{
+		bool switchedFromDeleted = false;
+		if (SameProfileName(a_command.name, GetActiveProfile())) {
+			std::vector<ProfileCandidate> profiles;
+			if (!ReadLayerCandidates(profiles)) {
+				return;
+			}
+			profiles.erase(std::remove_if(profiles.begin(), profiles.end(), [&](const auto& candidate) {
+				return SameProfileName(candidate.name, a_command.name);
+			}), profiles.end());
+			const auto winners = g_equippedProfileWeapon ?
+				WinningProfileLayers(profiles, *g_equippedProfileWeapon) : std::vector<ProfileCandidate>{};
+			const bool switched = winners.empty() ?
+				ActivateLoadedProfile({}, Settings{}) : LoadProfileByName(winners.front().name);
+			if (!switched) {
+				SetStatus("Could not switch profiles; profile was not deleted. Check the log.");
+				return;
+			}
+			switchedFromDeleted = true;
 		}
+		if (DeleteProfile(a_command.name)) {
+			ForgetProfileZoom(a_command.name);
+			if (SameProfileName(g_editProfile, a_command.name)) {
+				EditProfileByName(GetActiveProfile());
+			}
+			SetStatus("Deleted profile '" + a_command.name + "'.");
+		} else {
+			SetStatus(switchedFromDeleted ?
+				"Could not delete profile; the active profile was changed. Check the log." :
+				"Could not delete profile '" + a_command.name + "'. Check the log.");
+		}
+		PublishProfiles();
 	}
 
 	void ProcessPendingCommands()
@@ -499,7 +529,7 @@ namespace FineZoom3::PluginUI::Detail
 			commands.swap(g_commands);
 		}
 		for (const auto& command : commands) {
-			RunCommand(command);
+			std::visit([](const auto& a_typedCommand) { RunCommand(a_typedCommand); }, command);
 		}
 	}
 

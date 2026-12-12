@@ -69,7 +69,7 @@ namespace FineZoom3::PluginUI
 
 		void __stdcall OnProfileHotkey()
 		{
-			QueueCommand({ CommandType::kCycleProfile });
+			QueueCommand(Commands::CycleProfile{});
 		}
 	}
 

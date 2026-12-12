@@ -278,11 +278,11 @@ namespace FineZoom3::PluginUI::Detail
 		}
 
 		if (ImGuiMCP::Button("Scan")) {
-			QueueCommand({ CommandType::kScan });
+			QueueCommand(Commands::Scan{});
 		}
 		ImGuiMCP::SameLine();
 		if (ImGuiMCP::Button("Restore")) {
-			QueueCommand({ CommandType::kRestore });
+			QueueCommand(Commands::Restore{});
 		}
 		ImGuiMCP::SameLine();
 		ImGuiMCP::Text("%s", testActive ? "Test rotation active" : "No test rotation");
@@ -291,11 +291,11 @@ namespace FineZoom3::PluginUI::Detail
 		const RotationAngles angles{ g_uiSettings.yaw, g_uiSettings.roll, g_uiSettings.pitch };
 		ImGuiMCP::Text("Uses the angles from Settings.");
 		if (ImGuiMCP::Button("Apply To Selected")) {
-			QueueCommand({ CommandType::kApply, -1, angles });
+			QueueCommand(Commands::Apply{ angles });
 		}
 		ImGuiMCP::SameLine();
 		if (ImGuiMCP::Button("Insert Chest Helper + Apply")) {
-			QueueCommand({ CommandType::kInsertHelper, -1, angles });
+			QueueCommand(Commands::InsertHelper{ angles });
 		}
 
 		ImGuiMCP::Separator();
@@ -308,7 +308,7 @@ namespace FineZoom3::PluginUI::Detail
 				const std::string label =
 					std::string(node.depth * 2, ' ') + node.name + "##" + std::to_string(index);
 				if (ImGuiMCP::Selectable(label.c_str(), static_cast<std::int32_t>(index) == selected)) {
-					QueueCommand({ CommandType::kSelect, static_cast<std::int32_t>(index) });
+					QueueCommand(Commands::Select{ static_cast<std::int32_t>(index) });
 				}
 			}
 		}
