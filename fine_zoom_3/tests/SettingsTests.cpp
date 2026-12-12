@@ -1,5 +1,6 @@
 #include "../src/Settings.h"
 #include "../src/SettingsIO.h"
+#include "../src/CameraOffset.h"
 #include "../src/ProfileRules.h"
 #include "../src/PluginUI.h"
 #include "../src/ZoomController.h"
@@ -83,6 +84,69 @@ int main()
 	poseTransition.SetTarget(firstPose, 7.0, 0.0F);
 	if (poseTransition.Current(7.0) != firstPose || !poseTransition.Finished(7.0)) {
 		return 86;
+	}
+	AimPoseTransition editedTransition;
+	editedTransition.SetTarget(firstPose, 0.0, 2.0F);
+	editedTransition.UpdateTarget(secondPose);
+	if (editedTransition.Current(1.0) != AimPose{ -1.0F, 4.0F, 0.0F, -4.0F, 0.0F, 10.0F } ||
+		editedTransition.Current(2.0) != secondPose) {
+		return 91;
+	}
+	CameraOffsetOwnership offsetOwnership;
+	RE::NiPoint3 offset{ 10.0F, 20.0F, 30.0F };
+	offsetOwnership.Capture(offset);
+	const AimPose offsetPose{ 2.0F, -4.0F, 6.0F };
+	if (offsetOwnership.Update(offset, offsetPose, true, false) != CameraOffsetUpdate::kSuccess ||
+		offset != RE::NiPoint3{ 12.0F, 16.0F, 36.0F }) {
+		return 92;
+	}
+	offsetOwnership.Restore(offset);
+	if (offset != RE::NiPoint3{ 10.0F, 20.0F, 30.0F }) {
+		return 93;
+	}
+	offsetOwnership.Capture(offset);
+	offsetOwnership.Update(offset, offsetPose, true, false);
+	offset = { 8.0F, 8.0F, 8.0F };
+	const AimPose changedOffsetPose{ 3.0F, 2.0F, 1.0F };
+	if (offsetOwnership.Update(offset, changedOffsetPose, true, false) != CameraOffsetUpdate::kSuccess ||
+		offset != RE::NiPoint3{ 11.0F, 10.0F, 9.0F }) {
+		return 94;
+	}
+	offsetOwnership.Restore(offset);
+	if (offset != RE::NiPoint3{ 8.0F, 8.0F, 8.0F }) {
+		return 95;
+	}
+	offsetOwnership.Capture(offset);
+	offsetOwnership.Update(offset, offsetPose, true, false);
+	offset = { 5.0F, 5.0F, 5.0F };
+	if (offsetOwnership.Update(offset, offsetPose, true, false) != CameraOffsetUpdate::kSuccess ||
+		offset != RE::NiPoint3{ 5.0F, 5.0F, 5.0F } ||
+		offsetOwnership.Update(offset, offsetPose, true, true) != CameraOffsetUpdate::kSuccess ||
+		offset != RE::NiPoint3{ 7.0F, 1.0F, 11.0F }) {
+		return 99;
+	}
+	offsetOwnership.Restore(offset);
+	if (offset != RE::NiPoint3{ 5.0F, 5.0F, 5.0F }) {
+		return 100;
+	}
+	offsetOwnership.Capture(offset);
+	offsetOwnership.Update(offset, offsetPose, true, false);
+	offset = { 7.0F, 7.0F, 7.0F };
+	if (offsetOwnership.Update(offset, changedOffsetPose, false, false) != CameraOffsetUpdate::kOwnershipLost) {
+		return 96;
+	}
+	offsetOwnership.Restore(offset);
+	if (offset != RE::NiPoint3{ 7.0F, 7.0F, 7.0F }) {
+		return 97;
+	}
+	offset = { std::numeric_limits<float>::max(), 0.0F, 0.0F };
+	offsetOwnership.Capture(offset);
+	Settings overflowSettings;
+	overflowSettings.offsetX = std::numeric_limits<float>::max();
+	if (offsetOwnership.CanApply(overflowSettings) ||
+		offsetOwnership.Update(offset, AimPose{ overflowSettings.offsetX }, true, false) != CameraOffsetUpdate::kOverflow ||
+		offset.x != std::numeric_limits<float>::max() || offsetOwnership.Adjusted()) {
+		return 98;
 	}
 	const WeaponForProfile weapon{
 		{ "Weapons.esp", 0x123 },

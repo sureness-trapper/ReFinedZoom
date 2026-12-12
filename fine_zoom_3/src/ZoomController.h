@@ -1,5 +1,6 @@
 #pragma once
 
+#include "AimPose.h"
 #include "Settings.h"
 
 #include <algorithm>
@@ -9,66 +10,6 @@
 
 namespace FineZoom3
 {
-	inline float AimTransitionFraction(float a_elapsedSeconds, float a_durationSeconds)
-	{
-		if (!std::isfinite(a_durationSeconds) || a_durationSeconds <= 0.0F) {
-			return 1.0F;
-		}
-		return std::clamp(a_elapsedSeconds / a_durationSeconds, 0.0F, 1.0F);
-	}
-
-	struct AimPose
-	{
-		float offsetX{ 0.0F };
-		float offsetY{ 0.0F };
-		float offsetZ{ 0.0F };
-		float pitch{ 0.0F };
-		float yaw{ 0.0F };
-		float roll{ 0.0F };
-		bool operator==(const AimPose&) const = default;
-	};
-
-	class AimPoseTransition
-	{
-	public:
-		AimPose Current(double a_now) const
-		{
-			const float fraction = AimTransitionFraction(static_cast<float>(a_now - start), duration);
-			return {
-				std::lerp(from.offsetX, target.offsetX, fraction),
-				std::lerp(from.offsetY, target.offsetY, fraction),
-				std::lerp(from.offsetZ, target.offsetZ, fraction),
-				std::lerp(from.pitch, target.pitch, fraction),
-				std::lerp(from.yaw, target.yaw, fraction),
-				std::lerp(from.roll, target.roll, fraction)
-			};
-		}
-
-		void SetTarget(const AimPose& a_target, double a_now, float a_duration)
-		{
-			if (a_target == target) {
-				return;
-			}
-			from = Current(a_now);
-			target = a_target;
-			start = a_now;
-			duration = a_duration;
-		}
-
-		void UpdateTarget(const AimPose& a_target) { target = a_target; }
-
-		bool Finished(double a_now) const
-		{
-			return AimTransitionFraction(static_cast<float>(a_now - start), duration) >= 1.0F;
-		}
-
-	private:
-		AimPose from{};
-		AimPose target{};
-		double start{ 0.0 };
-		float duration{ 0.0F };
-	};
-
 	class ProfileZoomMemory
 	{
 	public:

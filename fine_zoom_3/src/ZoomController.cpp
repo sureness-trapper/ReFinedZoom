@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <optional>
 
+#include "CameraOffset.h"
 #include "PluginUI.h"
 #include "RuntimeAccess.h"
 #include "Settings.h"
@@ -53,19 +54,8 @@ namespace FineZoom3
 			std::chrono::steady_clock::time_point lastObservedTime{};
 		};
 
-		struct CameraOffsetState
-		{
-			RE::BGSZoomData* zoomData{ nullptr };
-			std::uint32_t formID{ 0 };
-			RE::NiPoint3 original{};
-			RE::NiPoint3 last{};
-			bool adjusted{ false };
-			AimPose lastPose{};
-			bool hasPose{ false };
-		};
-
 		ZoomState g_zoomState;
-		CameraOffsetState g_cameraOffset;
+		CameraOffset g_cameraOffset;
 		AimPoseTransition g_poseTransition;
 		bool g_poseActive{ false };
 		float g_poseDuration{ 0.0F };
@@ -154,11 +144,6 @@ namespace FineZoom3
 			};
 		}
 
-		double PoseTime()
-		{
-			return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
-		}
-
 		AimPose SettingsPose()
 		{
 			const auto& settings = GetSettings();
@@ -168,24 +153,11 @@ namespace FineZoom3
 
 		void RestoreCameraOffset()
 		{
-			if (!g_cameraOffset.zoomData) {
+			if (!g_cameraOffset.HasData()) {
 				return;
 			}
 			const auto weapon = GetEquippedWeapon();
-			const auto* equipped = weapon.instanceData ? weapon.instanceData->zoomData : nullptr;
-			auto* data = equipped == g_cameraOffset.zoomData ?
-				g_cameraOffset.zoomData : RE::TESForm::GetFormByID<RE::BGSZoomData>(g_cameraOffset.formID);
-			if (data == g_cameraOffset.zoomData) {
-				auto& offset = data->zoomData.cameraOffset;
-				if (g_cameraOffset.adjusted &&
-					offset.x == g_cameraOffset.last.x && offset.y == g_cameraOffset.last.y &&
-					offset.z == g_cameraOffset.last.z) {
-					offset = g_cameraOffset.original;
-				}
-			} else if (g_cameraOffset.adjusted) {
-				logger::warn("Cannot restore camera offset: zoom form 0x{:08X} is unavailable", g_cameraOffset.formID);
-			}
-			g_cameraOffset = {};
+			g_cameraOffset.Restore(weapon.instanceData ? weapon.instanceData->zoomData : nullptr);
 		}
 
 		bool IsAiming()
@@ -311,7 +283,7 @@ namespace FineZoom3
 		void EndAiming()
 		{
 			if (g_zoomState.aiming) {
-				g_poseTransition.SetTarget({}, PoseTime(), g_poseDuration);
+				g_poseTransition.SetTarget({}, AimPoseTime(), g_poseDuration);
 			}
 			if (g_zoomState.zooming && g_zoomState.zoomData) {
 				g_zoomState.zoomData->zoomData.fovMult = g_zoomState.originalMultiplier;
@@ -355,7 +327,7 @@ namespace FineZoom3
 				logger::warn("Sighted transition time unavailable; applying aim offsets immediately");
 			}
 			g_poseActive = true;
-			g_poseTransition.SetTarget(SettingsPose(), PoseTime(), g_poseDuration);
+			g_poseTransition.SetTarget(SettingsPose(), AimPoseTime(), g_poseDuration);
 			if (a_weapon.form) {
 				g_zoomState.weaponFormID = a_weapon.form->GetFormID();
 			}
@@ -374,7 +346,7 @@ namespace FineZoom3
 			}
 
 			auto* zoomData = a_weapon.instanceData->zoomData;
-			if (g_cameraOffset.zoomData && g_cameraOffset.zoomData != zoomData) {
+			if (g_cameraOffset.HasData() && !g_cameraOffset.Matches(zoomData)) {
 				RestoreCameraOffset();
 			}
 			const float originalMultiplier = zoomData->zoomData.fovMult;
@@ -386,11 +358,8 @@ namespace FineZoom3
 				return;
 			}
 
-			if (!g_cameraOffset.zoomData) {
-				g_cameraOffset.zoomData = zoomData;
-				g_cameraOffset.formID = zoomData->GetFormID();
-				g_cameraOffset.original = zoomData->zoomData.cameraOffset;
-				g_cameraOffset.last = g_cameraOffset.original;
+			if (!g_cameraOffset.HasData()) {
+				g_cameraOffset.Capture(zoomData);
 			}
 			g_zoomState.zoomData = zoomData;
 			g_zoomState.originalMultiplier = originalMultiplier;
@@ -558,43 +527,16 @@ namespace FineZoom3
 
 		void UpdateCameraOffset(const AimPose& a_pose, bool a_force = false)
 		{
-			if (!g_cameraOffset.zoomData) {
+			if (!g_cameraOffset.HasData()) {
 				return;
 			}
 			const auto weapon = GetEquippedWeapon();
-			if (!weapon.instanceData || weapon.instanceData->zoomData != g_cameraOffset.zoomData) {
+			auto* equipped = weapon.instanceData ? weapon.instanceData->zoomData : nullptr;
+			if (!equipped || !g_cameraOffset.Matches(equipped)) {
 				RestoreCameraOffset();
 				return;
 			}
-			if (!a_force && g_cameraOffset.hasPose && a_pose.offsetX == g_cameraOffset.lastPose.offsetX &&
-				a_pose.offsetY == g_cameraOffset.lastPose.offsetY &&
-				a_pose.offsetZ == g_cameraOffset.lastPose.offsetZ) {
-				return;
-			}
-			auto& offset = g_cameraOffset.zoomData->zoomData.cameraOffset;
-			if (g_cameraOffset.adjusted &&
-				(offset.x != g_cameraOffset.last.x || offset.y != g_cameraOffset.last.y ||
-					offset.z != g_cameraOffset.last.z)) {
-				if (!g_zoomState.aiming) {
-					g_cameraOffset = {};
-					return;
-				}
-				g_cameraOffset.original = offset;
-			}
-			const RE::NiPoint3 next{
-				g_cameraOffset.original.x + a_pose.offsetX,
-				g_cameraOffset.original.y + a_pose.offsetY,
-				g_cameraOffset.original.z + a_pose.offsetZ
-			};
-			if (!std::isfinite(next.x) || !std::isfinite(next.y) || !std::isfinite(next.z)) {
-				logger::error("Camera offset overflow for zoom form 0x{:08X}", g_cameraOffset.formID);
-				return;
-			}
-			offset = next;
-			g_cameraOffset.last = next;
-			g_cameraOffset.adjusted = true;
-			g_cameraOffset.lastPose = a_pose;
-			g_cameraOffset.hasPose = true;
+			g_cameraOffset.Update(equipped, a_pose, g_zoomState.aiming, a_force);
 		}
 
 		void AdjustZoom(bool a_wheelDown)
@@ -635,7 +577,7 @@ namespace FineZoom3
 			{
 				PluginUI::ProcessPending();
 				UpdateAiming();
-				const auto now = PoseTime();
+				const auto now = AimPoseTime();
 				const auto pose = g_poseTransition.Current(now);
 				if (g_poseActive) {
 					UpdateCameraOffset(pose);
@@ -731,7 +673,7 @@ namespace FineZoom3
 
 	AimPose CurrentAimPose()
 	{
-		return g_poseTransition.Current(PoseTime());
+		return g_poseTransition.Current(AimPoseTime());
 	}
 
 	void RefreshModelFov()
@@ -747,16 +689,14 @@ namespace FineZoom3
 		float minimum = 0.0F;
 		float maximum = 0.0F;
 		return CalculateZoomBounds(g_zoomState.originalMultiplier, a_settings, minimum, maximum) &&
-			std::isfinite(g_cameraOffset.original.x + a_settings.offsetX) &&
-			std::isfinite(g_cameraOffset.original.y + a_settings.offsetY) &&
-			std::isfinite(g_cameraOffset.original.z + a_settings.offsetZ);
+			g_cameraOffset.CanApply(a_settings);
 	}
 
 	void RefreshZoomSettings(bool a_profileChanged)
 	{
 		if (g_zoomState.aiming) {
 			if (a_profileChanged) {
-				g_poseTransition.SetTarget(SettingsPose(), PoseTime(), g_poseDuration);
+				g_poseTransition.SetTarget(SettingsPose(), AimPoseTime(), g_poseDuration);
 			} else {
 				g_poseTransition.UpdateTarget(SettingsPose());
 			}
