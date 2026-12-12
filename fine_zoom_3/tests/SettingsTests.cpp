@@ -1,12 +1,16 @@
 #include "../src/Settings.h"
+#include "../src/SettingsIO.h"
 #include "../src/ProfileRules.h"
 #include "../src/PluginUI.h"
 #include "../src/ZoomController.h"
 
+#include <atomic>
+#include <barrier>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <sstream>
+#include <thread>
 
 #include <Windows.h>
 
@@ -728,6 +732,36 @@ int main()
 	LoadSettings();
 	if (!ProfileCacheReady() || spdlog::get_level() != spdlog::level::info) {
 		return 70;
+	}
+	std::atomic<bool> concurrentSuccess{ true };
+	std::barrier sync{ 2 };
+	std::thread loader([&] {
+		for (int i = 0; i < 64; ++i) {
+			sync.arrive_and_wait();
+			LoadSettings();
+			if (!ProfileCacheReady()) {
+				concurrentSuccess = false;
+			}
+			sync.arrive_and_wait();
+		}
+	});
+	std::thread toggler([&] {
+		for (int i = 0; i < 64; ++i) {
+			sync.arrive_and_wait();
+			if (!SetDebugLogging(i % 2 == 0)) {
+				concurrentSuccess = false;
+			}
+			sync.arrive_and_wait();
+		}
+	});
+	loader.join();
+	toggler.join();
+	std::ifstream persistedGlobal(globalPath);
+	bool persistedDebug = false;
+	if (!concurrentSuccess || !ReadDebugLogging(persistedGlobal, persistedDebug) ||
+		persistedDebug != DebugLoggingEnabled() ||
+		spdlog::get_level() != (persistedDebug ? spdlog::level::debug : spdlog::level::info)) {
+		return 90;
 	}
 	return 0;
 }
