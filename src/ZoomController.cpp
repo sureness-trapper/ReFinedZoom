@@ -283,6 +283,7 @@ namespace ReFinedZoom
 		void EndAiming()
 		{
 			if (g_zoomState.aiming) {
+				PluginUI::CancelZoomRepeats();
 				g_poseTransition.SetTarget({}, AimPoseTime(), g_poseDuration);
 			}
 			if (g_zoomState.zooming && g_zoomState.zoomData) {
@@ -539,13 +540,13 @@ namespace ReFinedZoom
 			g_cameraOffset.Update(equipped, a_pose, g_zoomState.aiming, a_force);
 		}
 
-		void AdjustZoom(bool a_wheelDown)
+		void AdjustZoom(bool a_zoomOut)
 		{
 			if (!g_zoomState.zooming || !g_zoomState.zoomData) {
 				return;
 			}
 
-			const float delta = a_wheelDown ? -GetSettings().zoomStep : GetSettings().zoomStep;
+			const float delta = a_zoomOut ? -GetSettings().zoomStep : GetSettings().zoomStep;
 			const float nextMultiplier = std::clamp(
 				g_zoomState.currentMultiplier + delta,
 				g_zoomState.minimumMultiplier,
@@ -577,6 +578,7 @@ namespace ReFinedZoom
 			{
 				PluginUI::ProcessPending();
 				UpdateAiming();
+				PluginUI::UpdateZoomRepeats();
 				const auto now = AimPoseTime();
 				const auto pose = g_poseTransition.Current(now);
 				if (g_poseActive) {
@@ -611,7 +613,7 @@ namespace ReFinedZoom
 
 				if (*a_event->device == RE::INPUT_DEVICE::kMouse &&
 					(a_event->idCode == kMouseWheelUp || a_event->idCode == kMouseWheelDown)) {
-					HandleScrollWheel(a_event->idCode == kMouseWheelDown);
+					HandleZoomStep(a_event->idCode == kMouseWheelDown);
 				}
 			}
 		};
@@ -650,13 +652,13 @@ namespace ReFinedZoom
 		return success;
 	}
 
-	bool HandleScrollWheel(bool a_wheelDown)
+	bool HandleZoomStep(bool a_zoomOut)
 	{
 		UpdateAiming();
 		if (!g_zoomState.zooming) {
 			return false;
 		}
-		AdjustZoom(a_wheelDown);
+		AdjustZoom(a_zoomOut);
 		UpdateModelFov();
 		return g_zoomState.zooming;
 	}

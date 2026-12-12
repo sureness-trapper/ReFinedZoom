@@ -36,6 +36,8 @@ namespace ReFinedZoom::PluginUI
 	void GameLoaded(bool a_reloadProfiles);
 	// Runs queued UI commands; call on the game thread every frame.
 	void ProcessPending();
+	void UpdateZoomRepeats();
+	void CancelZoomRepeats();
 	void UpdateRotation(bool a_active, const AimPose& a_pose);
 	void Reset();
 }

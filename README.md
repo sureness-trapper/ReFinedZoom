@@ -81,9 +81,17 @@ by **Debug logging** in the framework's Settings section (default: `false`);
 it applies immediately.
 Mouse 4 cycles through the winning profiles in ascending layer order. If no profile
 matches, cycling uses the built-in defaults. Configure the key in
-the framework's Settings section. Existing saved key bindings are preserved.
-Mouse 4 and Mouse 5 are also available when supported by the installed F4SE
-Menu Framework version. Mouse bindings may also activate the game's controls.
+the framework's Settings section. Each action has a keyboard/mouse binding and
+a controller binding. The controller's B button also cycles profiles by
+default; D-pad up and down zoom in and out while aiming. The alternative
+keyboard/mouse zoom bindings and controller settings binding start unbound.
+The mouse wheel continues to adjust zoom. Keyboard, mouse-button and controller
+zoom hotkeys repeat every 100 ms while held, after the initial step.
+Existing saved keyboard bindings are preserved. Bindings with nonzero defaults
+cannot be unbound in the UI due to a framework persistence limitation.
+The framework warns about detected binding conflicts; game controls may still
+activate when a binding is used. Changing these bindings requires a framework
+build with the modifier-binding API; controller modifiers are keyboard keys.
 
 The **Node Debugger** section of the framework menu scans the
 first-person scene tree returned by `player->Get3D(true)`, logs whether it

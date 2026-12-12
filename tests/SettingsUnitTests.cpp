@@ -410,6 +410,25 @@ namespace SettingsTests
 	bool RuntimeHelpers()
 	{
 		using namespace ReFinedZoom;
+		using namespace std::chrono_literals;
+		ZoomHoldRepeat repeat;
+		const ZoomHoldRepeat::Clock::time_point start{};
+		repeat.Start(start);
+		TEST_REQUIRE_FALSE(repeat.Update(start + 99ms, true) ||
+			!repeat.Update(start + 100ms, true) ||
+			repeat.Update(start + 199ms, true) ||
+			!repeat.Update(start + 200ms, true));
+		TEST_REQUIRE_FALSE(repeat.Update(start + 250ms, false) ||
+			repeat.Update(start + 300ms, true) || repeat.Active());
+		repeat.Start(start);
+		TEST_REQUIRE_FALSE(!repeat.Update(start + 500ms, true) ||
+			repeat.Update(start + 501ms, true) ||
+			!repeat.Update(start + 600ms, true));
+		repeat.Stop();
+		TEST_REQUIRE_FALSE(repeat.Update(start + 700ms, true) || repeat.Active());
+		repeat.Start(start + 700ms);
+		TEST_REQUIRE_FALSE(repeat.Update(start + 799ms, true) ||
+			!repeat.Update(start + 800ms, true));
 		bool wasSighted = false;
 		bool wasEnabled = true;
 		using Action = ReFinedZoom::SeeThroughScopesAction;

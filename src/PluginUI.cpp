@@ -1,9 +1,159 @@
 #include "PluginUIInternal.h"
 
+#include <array>
+#include <Windows.h>
+#include <Xinput.h>
+
 namespace ReFinedZoom::PluginUI
 {
 	namespace Detail
 	{
+		struct ZoomRepeatState
+		{
+			ZoomHoldRepeat repeat;
+			unsigned int code{ 0 };
+			unsigned int modifiers{ 0 };
+			bool gamepad{ false };
+			bool zoomOut{ false };
+		};
+
+		std::array<ZoomRepeatState, 4> g_zoomRepeats;
+		std::atomic<std::uint64_t> g_zoomRepeatGeneration{ 0 };
+		std::uint64_t g_processedZoomRepeatGeneration{ 0 };
+
+		bool GameHasFocus()
+		{
+			DWORD processId = 0;
+			const auto foreground = GetForegroundWindow();
+			if (foreground) {
+				GetWindowThreadProcessId(foreground, &processId);
+			}
+			return processId == GetCurrentProcessId();
+		}
+
+		bool ZoomHotkeysAllowed()
+		{
+			const auto* ui = RE::UI::GetSingleton();
+			return ui && !ui->GameIsPaused() && GameHasFocus() &&
+				!F4SEMenuFramework::IsAnyBlockingWindowOpened();
+		}
+
+		unsigned int CurrentKeyboardModifiers()
+		{
+			unsigned int modifiers = 0;
+			if (GetAsyncKeyState(VK_CONTROL) & 0x8000) {
+				modifiers |= HotkeyMod::Ctrl;
+			}
+			if (GetAsyncKeyState(VK_SHIFT) & 0x8000) {
+				modifiers |= HotkeyMod::Shift;
+			}
+			if (GetAsyncKeyState(VK_MENU) & 0x8000) {
+				modifiers |= HotkeyMod::Alt;
+			}
+			return modifiers;
+		}
+
+		bool KeyboardOrMouseHeld(unsigned int a_code)
+		{
+			unsigned int key = 0;
+			switch (a_code) {
+			case DIK::MouseLeft: key = VK_LBUTTON; break;
+			case DIK::MouseRight: key = VK_RBUTTON; break;
+			case DIK::MouseMiddle: key = VK_MBUTTON; break;
+			case DIK::Mouse4: key = VK_XBUTTON1; break;
+			case DIK::Mouse5: key = VK_XBUTTON2; break;
+			default: {
+				const auto scanCode = (a_code & 0x80) ? (0xE000 | (a_code & 0x7F)) : a_code;
+				key = MapVirtualKeyW(scanCode, MAPVK_VSC_TO_VK_EX);
+				break;
+			}
+			}
+			if (a_code != 0 && key == 0) {
+				logger::warn("Cannot track held zoom key: unknown scan code 0x{:X}", a_code);
+			}
+			return key != 0 && (GetAsyncKeyState(static_cast<int>(key)) & 0x8000) != 0;
+		}
+
+		bool GamepadHeld(unsigned int a_code)
+		{
+			using GetState = DWORD(WINAPI*)(DWORD, XINPUT_STATE*);
+			constexpr const wchar_t* dlls[] = {
+				L"xinput1_3.dll", L"xinput1_4.dll", L"xinput9_1_0.dll", L"xinputuap.dll"
+			};
+			bool available = false;
+			for (const auto* dll : dlls) {
+				const auto module = GetModuleHandleW(dll);
+				const auto getState = module ? reinterpret_cast<GetState>(GetProcAddress(module, "XInputGetState")) : nullptr;
+				if (!getState) {
+					continue;
+				}
+				available = true;
+				for (DWORD index = 0; index < XUSER_MAX_COUNT; ++index) {
+					XINPUT_STATE state{};
+					if (getState(index, &state) == ERROR_SUCCESS) {
+						if (a_code == GamepadCode::LeftTrigger) {
+							return state.Gamepad.bLeftTrigger >= 128;
+						}
+						if (a_code == GamepadCode::RightTrigger) {
+							return state.Gamepad.bRightTrigger >= 128;
+						}
+						return (state.Gamepad.wButtons & a_code) != 0;
+					}
+				}
+			}
+			if (!available) {
+				logger::warn("Cannot track held controller zoom button: XInput is unavailable");
+			}
+			return false;
+		}
+
+		bool ZoomBindingHeld(const ZoomRepeatState& a_state)
+		{
+			const auto modifiers = CurrentKeyboardModifiers();
+			if (a_state.modifiers != 0 && a_state.modifiers != modifiers) {
+				return false;
+			}
+			return a_state.gamepad ? GamepadHeld(a_state.code) : KeyboardOrMouseHeld(a_state.code);
+		}
+
+		void SynchronizeZoomRepeats(std::uint64_t a_generation)
+		{
+			if (a_generation != g_processedZoomRepeatGeneration) {
+				for (auto& state : g_zoomRepeats) {
+					state.repeat.Stop();
+				}
+				g_processedZoomRepeatGeneration = a_generation;
+			}
+		}
+
+		void StartZoomRepeat(const Commands::AdjustZoom& a_command)
+		{
+			const auto generation = g_zoomRepeatGeneration.load();
+			SynchronizeZoomRepeats(generation);
+			if (a_command.generation != generation || !ZoomHotkeysAllowed()) {
+				return;
+			}
+			const auto index = (a_command.zoomOut ? 2U : 0U) + (a_command.gamepad ? 1U : 0U);
+			auto& state = g_zoomRepeats[index];
+			state.repeat.Stop();
+			if (!HandleZoomStep(a_command.zoomOut)) {
+				return;
+			}
+			state.code = a_command.code;
+			state.modifiers = a_command.modifiers;
+			state.gamepad = a_command.gamepad;
+			state.zoomOut = a_command.zoomOut;
+			state.repeat.Start(ZoomHoldRepeat::Clock::now());
+		}
+
+		void __stdcall OnFrameworkMenuEvent(F4SEMenuFramework::Events::Type a_type)
+		{
+			if (a_type == F4SEMenuFramework::Events::kOpenMenu ||
+				a_type == F4SEMenuFramework::Events::kCloseMenu) {
+				CancelZoomRepeats();
+			}
+		}
+
 		// The ImGui callback runs on the render thread; it only reads this snapshot and
 		// queues commands. All scene-graph access happens on the game thread.
 		std::mutex g_uiMutex;
@@ -63,6 +213,7 @@ namespace ReFinedZoom::PluginUI
 			if (!g_settingsWindow) {
 				return;
 			}
+			CancelZoomRepeats();
 			g_settingsWindow->IsOpen = !g_settingsWindow->IsOpen.load();
 			ScheduleGameTask();
 		}
@@ -71,6 +222,22 @@ namespace ReFinedZoom::PluginUI
 		{
 			QueueCommand(Commands::CycleProfile{});
 		}
+
+		void QueueZoomHotkey(bool a_zoomOut, bool a_gamepad, const char* a_id)
+		{
+			const auto code = F4SEMenuFramework::Hotkeys::GetBinding(a_id);
+			if (code == 0) {
+				logger::error("Cannot read zoom hotkey binding '{}'", a_id);
+				return;
+			}
+			QueueCommand(Commands::AdjustZoom{ a_zoomOut, a_gamepad, code,
+				F4SEMenuFramework::Hotkeys::GetModifiers(a_id), g_zoomRepeatGeneration.load() });
+		}
+
+		void __stdcall OnZoomInHotkey() { QueueZoomHotkey(false, false, kZoomInHotkeyId); }
+		void __stdcall OnZoomInGamepadHotkey() { QueueZoomHotkey(false, true, kZoomInGamepadHotkeyId); }
+		void __stdcall OnZoomOutHotkey() { QueueZoomHotkey(true, false, kZoomOutHotkeyId); }
+		void __stdcall OnZoomOutGamepadHotkey() { QueueZoomHotkey(true, true, kZoomOutGamepadHotkeyId); }
 	}
 
 	using namespace Detail;
@@ -93,11 +260,25 @@ namespace ReFinedZoom::PluginUI
 		if (!g_window || !g_settingsWindow) {
 			logger::error("Failed to create one or more ReFined Zoom windows");
 		}
-		if (F4SEMenuFramework::Hotkeys::Register(kSettingsHotkeyId, DIK::F6, OnHotkey) < 0) {
-			logger::error("Failed to register ReFined Zoom settings hotkey");
-		}
-		if (F4SEMenuFramework::Hotkeys::Register(kProfileHotkeyId, DIK::Mouse4, OnProfileHotkey) < 0) {
-			logger::error("Failed to register ReFined Zoom profile hotkey");
+		const auto registerHotkey = [](const char* a_id, unsigned int a_default,
+									   F4SEMenuFramework::Hotkeys::HotkeyCallback a_callback, bool a_gamepad) {
+			const auto handle = a_gamepad ?
+				F4SEMenuFramework::Hotkeys::RegisterGamepad(a_id, a_default, a_callback) :
+				F4SEMenuFramework::Hotkeys::Register(a_id, a_default, a_callback);
+			if (handle < 0) {
+				logger::error("Failed to register ReFined Zoom hotkey '{}'", a_id);
+			}
+		};
+		registerHotkey(kSettingsHotkeyId, DIK::F6, OnHotkey, false);
+		registerHotkey(kSettingsGamepadHotkeyId, GamepadCode::None, OnHotkey, true);
+		registerHotkey(kProfileHotkeyId, DIK::Mouse4, OnProfileHotkey, false);
+		registerHotkey(kProfileGamepadHotkeyId, GamepadCode::B, OnProfileHotkey, true);
+		registerHotkey(kZoomInHotkeyId, DIK::None, OnZoomInHotkey, false);
+		registerHotkey(kZoomInGamepadHotkeyId, GamepadCode::DpadUp, OnZoomInGamepadHotkey, true);
+		registerHotkey(kZoomOutHotkeyId, DIK::None, OnZoomOutHotkey, false);
+		registerHotkey(kZoomOutGamepadHotkeyId, GamepadCode::DpadDown, OnZoomOutGamepadHotkey, true);
+		if (F4SEMenuFramework::Events::Register(OnFrameworkMenuEvent) < 0) {
+			logger::error("Failed to register ReFined Zoom menu events for zoom repeat cancellation");
 		}
 		PublishProfiles();
 		logger::info("Registered ReFined Zoom node debugger with F4SE Menu Framework");
@@ -110,6 +291,34 @@ namespace ReFinedZoom::PluginUI
 		ProcessWeaponEvents();
 	}
 
+	void CancelZoomRepeats()
+	{
+		++g_zoomRepeatGeneration;
+	}
+
+	void UpdateZoomRepeats()
+	{
+		const auto generation = g_zoomRepeatGeneration.load();
+		SynchronizeZoomRepeats(generation);
+		if (!ZoomHotkeysAllowed()) {
+			for (auto& state : g_zoomRepeats) {
+				state.repeat.Stop();
+			}
+			return;
+		}
+		const auto now = ZoomHoldRepeat::Clock::now();
+		for (auto& state : g_zoomRepeats) {
+			if (g_zoomRepeatGeneration.load() != generation) {
+				break;
+			}
+			if (state.repeat.Active() && state.repeat.Update(now, ZoomBindingHeld(state))) {
+				if (!HandleZoomStep(state.zoomOut)) {
+					state.repeat.Stop();
+				}
+			}
+		}
+	}
+
 	void UpdateRotation(bool a_active, const AimPose& a_pose)
 	{
 		UpdateHelperRotation(a_active, a_pose);
@@ -117,6 +326,7 @@ namespace ReFinedZoom::PluginUI
 
 	void Reset()
 	{
+		CancelZoomRepeats();
 		ResetProfileManager();
 		{
 			std::lock_guard lock{ g_uiMutex };

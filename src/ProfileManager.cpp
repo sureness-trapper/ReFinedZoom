@@ -73,6 +73,9 @@ namespace ReFinedZoom::PluginUI::Detail
 			const RE::MenuOpenCloseEvent& a_event,
 			RE::BSTEventSource<RE::MenuOpenCloseEvent>*) override
 		{
+			if (a_event.opening) {
+				PluginUI::CancelZoomRepeats();
+			}
 			if (!a_event.opening &&
 				(a_event.menuName == RE::ExamineMenu::MENU_NAME || a_event.menuName == RE::LoadingMenu::MENU_NAME)) {
 				RequestWeaponRefresh();
@@ -406,6 +409,11 @@ namespace ReFinedZoom::PluginUI::Detail
 	{
 		UpdateWeaponProfile(true);
 		CycleProfile();
+	}
+
+	void RunCommand(const Commands::AdjustZoom& a_command)
+	{
+		StartZoomRepeat(a_command);
 	}
 
 	void RunCommand(const Commands::RefreshFormCatalog&)

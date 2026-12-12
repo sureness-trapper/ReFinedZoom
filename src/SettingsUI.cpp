@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <format>
 #include <limits>
+#include <span>
 
 namespace ReFinedZoom::PluginUI::Detail
 {
@@ -19,6 +20,12 @@ namespace ReFinedZoom::PluginUI::Detail
 { name, code },
 		F4SEMF_DIK_LIST(SCROLL_ZOOM_KEY_OPTION)
 #undef SCROLL_ZOOM_KEY_OPTION
+	};
+	constexpr KeyOption kGamepadOptions[] = {
+#define SCROLL_ZOOM_GAMEPAD_OPTION(ident, name, code) \
+{ name, code },
+		F4SEMF_GAMEPAD_LIST(SCROLL_ZOOM_GAMEPAD_OPTION)
+#undef SCROLL_ZOOM_GAMEPAD_OPTION
 	};
 	constexpr float kSettingsWindowWidth = 1100.0F;
 	constexpr float kSettingsWindowHeight = 1171.875F;
@@ -357,14 +364,16 @@ namespace ReFinedZoom::PluginUI::Detail
 		ScheduleGameTask();
 	}
 
-	void RenderHotkeyPicker(const char* a_title, const char* a_id, bool a_allowMouse = false)
+	void RenderHotkeyPicker(const char* a_title, const char* a_id, bool a_gamepad, bool a_allowUnbound)
 	{
 		ImGuiMCP::PushID(a_id);
 		ImGuiMCP::Text("%s", a_title);
 		const auto currentKey = F4SEMenuFramework::Hotkeys::GetBinding(a_id);
 		auto currentMods = F4SEMenuFramework::Hotkeys::GetModifiers(a_id);
 		const char* preview = "UNKNOWN";
-		for (const auto& option : kKeyOptions) {
+		const std::span<const KeyOption> options = a_gamepad ?
+			std::span<const KeyOption>{ kGamepadOptions } : std::span<const KeyOption>{ kKeyOptions };
+		for (const auto& option : options) {
 			if (option.code == currentKey) {
 				preview = option.name;
 				break;
@@ -387,9 +396,8 @@ namespace ReFinedZoom::PluginUI::Detail
 
 		auto newKey = currentKey;
 		if (ImGuiMCP::BeginCombo("Key##SettingsHotkey", preview, 0)) {
-			for (const auto& option : kKeyOptions) {
-				if (option.code == 0 || (option.code >= 256 &&
-						(!a_allowMouse || (option.code != DIK::Mouse4 && option.code != DIK::Mouse5)))) {
+			for (const auto& option : options) {
+				if (option.code == 0 && !a_allowUnbound) {
 					continue;
 				}
 				if (ImGuiMCP::Selectable(option.name, option.code == currentKey, 0, ImGuiMCP::ImVec2{ 0.0F, 0.0F })) {
@@ -401,11 +409,8 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 
 		if (modsChanged) {
-			if (F4SEMenuFramework::Hotkeys::HasConflictWithModifiers(newKey, currentMods, a_id)) {
-				ImGuiMCP::TextWrapped("That key is already bound by another hotkey; the binding was not changed.");
-			} else {
-				F4SEMenuFramework::Hotkeys::SetBindingWithModifiers(a_id, newKey, currentMods);
-			}
+			PluginUI::CancelZoomRepeats();
+			F4SEMenuFramework::Hotkeys::SetBindingWithModifiers(a_id, newKey, currentMods);
 		}
 		ImGuiMCP::PopID();
 	}
@@ -423,10 +428,25 @@ namespace ReFinedZoom::PluginUI::Detail
 			logger::error("Cannot save the debug logging setting");
 		}
 		ImGuiMCP::Separator();
-		RenderHotkeyPicker("Open settings key", kSettingsHotkeyId);
+		if (!GetProcAddress(menuFramework, "SetHotkeyBindingWithModifiers") ||
+			!GetProcAddress(menuFramework, "GetHotkeyModifiers")) {
+			ImGuiMCP::TextWrapped("A newer F4SE Menu Framework build is required to change these bindings.");
+			return;
+		}
+		ImGuiMCP::TextWrapped("Bindings may also trigger the game's assigned actions, including mouse buttons.");
+		ImGuiMCP::TextWrapped("Ctrl, Shift and Alt are keyboard modifiers, including for controller bindings.");
+		RenderHotkeyPicker("Open settings - keyboard/mouse", kSettingsHotkeyId, false, false);
+		RenderHotkeyPicker("Open settings - controller", kSettingsGamepadHotkeyId, true, true);
 		ImGuiMCP::Separator();
-		RenderHotkeyPicker("Next profile key", kProfileHotkeyId, true);
-		ImGuiMCP::TextWrapped("Mouse 4/5 bindings may also trigger the game's assigned actions.");
+		RenderHotkeyPicker("Next profile - keyboard/mouse", kProfileHotkeyId, false, false);
+		RenderHotkeyPicker("Next profile - controller", kProfileGamepadHotkeyId, true, false);
+		ImGuiMCP::Separator();
+		RenderHotkeyPicker("Zoom in - keyboard/mouse", kZoomInHotkeyId, false, true);
+		RenderHotkeyPicker("Zoom in - controller", kZoomInGamepadHotkeyId, true, false);
+		ImGuiMCP::Separator();
+		RenderHotkeyPicker("Zoom out - keyboard/mouse", kZoomOutHotkeyId, false, true);
+		RenderHotkeyPicker("Zoom out - controller", kZoomOutGamepadHotkeyId, true, false);
+		ImGuiMCP::TextWrapped("Bindings with defaults cannot be unbound.");
 		ImGuiMCP::TextWrapped("Bindings are saved by F4SE Menu Framework.");
 	}
 

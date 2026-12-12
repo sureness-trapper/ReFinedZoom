@@ -62,13 +62,21 @@ namespace ReFinedZoom::PluginUI::Detail
 		};
 		struct DeleteProfile { std::string name; };
 		struct CycleProfile {};
+		struct AdjustZoom
+		{
+			bool zoomOut;
+			bool gamepad;
+			unsigned int code;
+			unsigned int modifiers;
+			std::uint64_t generation;
+		};
 		struct RefreshFormCatalog {};
 	}
 
 	using Command = std::variant<Commands::Scan, Commands::Select, Commands::Apply,
 		Commands::InsertHelper, Commands::Restore, Commands::UpdateSettings,
 		Commands::LoadProfile, Commands::SaveProfile, Commands::CreateProfile,
-		Commands::DuplicateProfile, Commands::DeleteProfile, Commands::CycleProfile,
+		Commands::DuplicateProfile, Commands::DeleteProfile, Commands::CycleProfile, Commands::AdjustZoom,
 		Commands::RefreshFormCatalog>;
 
 	struct UiProfile
@@ -99,7 +107,13 @@ namespace ReFinedZoom::PluginUI::Detail
 	extern MENU_WINDOW g_settingsWindow;
 
 	inline constexpr const char* kSettingsHotkeyId = "RefinedZoom.NodeDebugger";
+	inline constexpr const char* kSettingsGamepadHotkeyId = "RefinedZoom.Settings.Gamepad";
 	inline constexpr const char* kProfileHotkeyId = "RefinedZoom.NextProfile";
+	inline constexpr const char* kProfileGamepadHotkeyId = "RefinedZoom.NextProfile.Gamepad";
+	inline constexpr const char* kZoomInHotkeyId = "RefinedZoom.ZoomIn";
+	inline constexpr const char* kZoomInGamepadHotkeyId = "RefinedZoom.ZoomIn.Gamepad";
+	inline constexpr const char* kZoomOutHotkeyId = "RefinedZoom.ZoomOut";
+	inline constexpr const char* kZoomOutGamepadHotkeyId = "RefinedZoom.ZoomOut.Gamepad";
 	inline constexpr const char* kChestHelperName = "RefinedZoom_ChestHelper";
 
 	RE::NiMatrix3 AddRotation(const RE::NiMatrix3& a_rotation, const RotationAngles& a_angles);
@@ -122,6 +136,7 @@ namespace ReFinedZoom::PluginUI::Detail
 	void SetStatus(const std::string& a_status);
 	void ScheduleGameTask();
 	void QueueCommand(const Command& a_command);
+	void StartZoomRepeat(const Commands::AdjustZoom& a_command);
 	void ProcessPendingCommands();
 	void ProcessWeaponEvents();
 	void InitializeProfileManager();
