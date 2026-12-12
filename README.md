@@ -125,7 +125,7 @@ newer for runtime 1.10.163, and F4SE 0.7.9 or newer for runtime 1.11.240.
 
 Requirements: Visual Studio 2022 C++ tools, Git, and XMake 3.0.0 or newer.
 F4SE Menu Framework and the appropriate Address Library and F4SE versions must be
-installed in Fallout 4. Run these commands from the `fine_zoom_3` directory:
+installed in Fallout 4. Run these commands from the root directory:
 
 ```powershell
 git clone --no-checkout https://github.com/Dear-Modding-FO4/commonlibf4.git .deps\commonlibf4
