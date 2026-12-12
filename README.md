@@ -137,6 +137,8 @@ xmake build settings_tests
 xmake run settings_tests
 ```
 
-CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
+Dear Modding's fork of CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
 exceptions. Consult its license and exceptions before distributing binaries;
 source-distribution obligations apply.
+F4SE Menu Framework headers by DCCStudios
+F4SE by F4SE project
