@@ -44,14 +44,18 @@ the plugin DLL (`Data\F4SE\Plugins\`). There is no special default profile;
 when no profiles exist, unsaved built-in defaults are used.
 Profiles have signed integer
 **Layer** and **Priority** values. Existing profiles default to 0 for both.
-Profiles without weapon rules match any weapon. Add rules in the profile panel
-by searching loaded weapon records by name, editor ID, plugin, or hexadecimal
-local form ID. Select a rule and search attachments to add required object
-mods; all listed attachments must be present. Multiple weapon rules are
-alternatives. Select a rule or attachment to remove it, and save the profile
-to apply the changes. Profile JSON requires local IDs as hexadecimal strings,
-for example `"0x001234"`; decimal IDs are not accepted. Records can be
-refreshed after loading a game.
+Profiles without weapon rules match any weapon. Each rule appears in the
+profile panel as a collapsible card summarizing its weapon and required
+attachments; expanding it lists every attachment with an inline remove button,
+and each card has its own remove button. To add records, search loaded forms by
+name, editor ID, plugin, or hexadecimal local form ID using the type selector
+(Weapons / Attachments), then use the explicit button on each result: "Add as
+weapon rule" for weapons, or an "Add to..." menu naming a rule for attachments.
+Nothing is added implicitly. A rule requires its weapon and all listed
+attachments; multiple weapon rules are alternatives. Save the profile to apply
+the changes. Profile JSON requires local IDs as hexadecimal strings, for
+example `"0x001234"`; decimal IDs are not accepted. Records can be refreshed
+after loading a game.
 
 Enable **Power armor only** to consider a profile only while wearing power
 armor. It defaults to off, so existing profiles match both in and out of power
