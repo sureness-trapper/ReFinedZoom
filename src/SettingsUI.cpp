@@ -84,6 +84,19 @@ namespace ReFinedZoom::PluginUI::Detail
 			const bool open = ImGuiMCP::TreeNodeEx(summary.c_str(),
 				ImGuiMCP::ImGuiTreeNodeFlags_Framed | ImGuiMCP::ImGuiTreeNodeFlags_SpanAvailWidth |
 				ImGuiMCP::ImGuiTreeNodeFlags_FramePadding);
+			// Right-click the card header to remove it; a SameLine button on the
+			// framed node row is not clickable in this framework.
+			ImGuiMCP::OpenPopupOnItemClick("##RuleContextMenu");
+			if (ImGuiMCP::BeginPopup("##RuleContextMenu")) {
+				if (ImGuiMCP::MenuItem("Remove rule")) {
+					rules.erase(rules.begin() + static_cast<long>(i));
+					ImGuiMCP::EndPopup();
+					ImGuiMCP::PopID();
+					changed = true;
+					break;
+				}
+				ImGuiMCP::EndPopup();
+			}
 			if (ImGuiMCP::IsItemHovered()) {
 				ImGuiMCP::BeginTooltip();
 				ImGuiMCP::PushTextWrapPos(420.0F);
@@ -100,14 +113,6 @@ namespace ReFinedZoom::PluginUI::Detail
 			}
 			if (open) {
 				ImGuiMCP::TextDisabled("Required attachments");
-				ImGuiMCP::SameLine();
-				const bool removeRule = ImGuiMCP::SmallButton("Remove rule");
-				if (removeRule) {
-					rules.erase(rules.begin() + static_cast<long>(i));
-					ImGuiMCP::PopID();
-					changed = true;
-					break;
-				}
 				for (std::size_t j = 0; j < rule.attachments.size(); ++j) {
 					ImGuiMCP::PushID(static_cast<int>(j));
 					ImGuiMCP::BulletText("%s", formLabel(rule.attachments[j], false).c_str());

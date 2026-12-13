@@ -46,8 +46,9 @@ Profiles have signed integer
 **Layer** and **Priority** values. Existing profiles default to 0 for both.
 Profiles without weapon rules match any weapon. Each rule appears in the
 profile panel as a collapsible card summarizing its weapon and required
-attachments; expanding it lists every attachment with an inline remove button,
-and each card has its own remove button. To add records, search loaded forms by
+attachments; expanding it lists every attachment with an inline remove button.
+Right-click a card header and choose **Remove rule** to delete the whole rule.
+To add records, search loaded forms by
 name, editor ID, plugin, or hexadecimal local form ID using the type selector
 (Weapons / Attachments), then use the explicit button on each result: "Add as
 weapon rule" for weapons, or an "Add to..." menu naming a rule for attachments.
