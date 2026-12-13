@@ -95,11 +95,12 @@ namespace ReFinedZoom
 	};
 
 	inline SeeThroughScopesAction GetSeeThroughScopesAction(
-		bool a_sighted, bool a_enabled, bool& a_wasSighted, bool& a_wasEnabled)
+		bool a_sighted, bool a_enabled, bool& a_wasSighted, bool& a_wasEnabled,
+		bool a_sightedStateEntered = false)
 	{
 		auto action = SeeThroughScopesAction::kNone;
 		if (a_sighted) {
-			if (!a_wasSighted && !a_enabled) {
+			if (!a_enabled && (!a_wasSighted || a_sightedStateEntered)) {
 				action = SeeThroughScopesAction::kPrevent;
 			} else if (a_wasSighted && a_enabled != a_wasEnabled) {
 				action = a_enabled ? SeeThroughScopesAction::kRestore : SeeThroughScopesAction::kPrevent;

@@ -440,6 +440,13 @@ namespace SettingsTests
 			ReFinedZoom::GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kPrevent ||
 			ReFinedZoom::GetSeeThroughScopesAction(false, true, wasSighted, wasEnabled) != Action::kNone ||
 			ReFinedZoom::GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled) != Action::kNone);
+		TEST_REQUIRE_FALSE(GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled, true) != Action::kNone ||
+			GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled, true) != Action::kPrevent ||
+			GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled, true) != Action::kPrevent ||
+			GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled) != Action::kNone ||
+			GetSeeThroughScopesAction(false, false, wasSighted, wasEnabled, true) != Action::kNone ||
+			GetSeeThroughScopesAction(true, false, wasSighted, wasEnabled, true) != Action::kPrevent ||
+			GetSeeThroughScopesAction(true, true, wasSighted, wasEnabled, true) != Action::kRestore);
 		float modelFov = 70.0F;
 		TEST_REQUIRE_FALSE(!ReFinedZoom::RestoreOwnedModelFov(true, true, 80.0F, 70.0F, &modelFov, 0.001F) ||
 			modelFov != 80.0F);

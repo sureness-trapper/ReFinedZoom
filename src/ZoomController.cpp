@@ -1,6 +1,7 @@
 #include "ZoomController.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -66,6 +67,65 @@ namespace ReFinedZoom
 		bool g_snapshotLimitWarningLogged{ false };
 		bool g_wasSighted{ false };
 		bool g_wasSeeThroughScopesEnabled{ true };
+
+		using AnimationEventSink = RE::BSTEventSink<RE::BSAnimationGraphEvent>;
+		using AnimationEventHandler = RE::BSEventNotifyControl (*)(
+			AnimationEventSink*, const RE::BSAnimationGraphEvent&,
+			RE::BSTEventSource<RE::BSAnimationGraphEvent>*);
+
+		std::atomic<AnimationEventHandler> g_originalAnimationEventHandler{ nullptr };
+		std::atomic<bool> g_sightedStateEntered{ false };
+		bool g_animationEventHookAttempted{ false };
+		bool g_animationEventHookUnavailableLogged{ false };
+
+		RE::BSEventNotifyControl OnPlayerAnimationEvent(
+			AnimationEventSink* a_sink, const RE::BSAnimationGraphEvent& a_event,
+			RE::BSTEventSource<RE::BSAnimationGraphEvent>* a_source)
+		{
+			if (spdlog::should_log(spdlog::level::debug)) {
+				logger::debug("Player animation event: holder=0x{:X}, tag='{}', payload='{}'",
+					a_event.holderID, a_event.tag.c_str(), a_event.payload.c_str());
+			}
+			const bool sightedStateEntered = a_event.tag == "sightedStateEnter"sv;
+			const auto result = g_originalAnimationEventHandler.load()(a_sink, a_event, a_source);
+			if (sightedStateEntered) {
+				g_sightedStateEntered.store(true);
+			}
+			return result;
+		}
+
+		void InstallAnimationEventHook()
+		{
+			if (g_animationEventHookAttempted) {
+				return;
+			}
+			auto* player = RuntimeAccess::GetPlayerCharacter();
+			if (!player) {
+				if (!g_animationEventHookUnavailableLogged) {
+					logger::warn("Cannot monitor player animation events yet: player is unavailable");
+					g_animationEventHookUnavailableLogged = true;
+				}
+				return;
+			}
+			auto* sink = static_cast<AnimationEventSink*>(player);
+			auto* vtable = *reinterpret_cast<std::uintptr_t**>(sink);
+			const auto original = reinterpret_cast<AnimationEventHandler>(vtable[1]);
+			if (!original) {
+				if (!g_animationEventHookUnavailableLogged) {
+					logger::error("Cannot monitor player animation events: event handler is unavailable");
+					g_animationEventHookUnavailableLogged = true;
+				}
+				return;
+			}
+			g_originalAnimationEventHandler.store(original);
+			g_animationEventHookAttempted = true;
+			const auto handler = reinterpret_cast<std::uintptr_t>(&OnPlayerAnimationEvent);
+			if (!REL::WriteSafeData(&vtable[1], handler)) {
+				logger::error("Cannot install player animation event hook or restore vtable protection");
+				return;
+			}
+			logger::info("Player animation event hook installed; events are logged at debug level");
+		}
 
 		std::optional<std::uint32_t> ReserveAimSnapshot()
 		{
@@ -222,9 +282,17 @@ namespace ReFinedZoom
 
 		void UpdateSeeThroughScopes(bool a_sighted)
 		{
+			const bool sightedStateEntered = g_sightedStateEntered.exchange(false);
+			if (a_sighted != g_wasSighted) {
+				logger::debug("Player sighted={}, See Through Scopes enabled={}",
+					a_sighted, GetSettings().seeThroughScopes);
+			}
 			switch (GetSeeThroughScopesAction(a_sighted, GetSettings().seeThroughScopes,
-				g_wasSighted, g_wasSeeThroughScopesEnabled)) {
+				g_wasSighted, g_wasSeeThroughScopesEnabled, sightedStateEntered)) {
 			case SeeThroughScopesAction::kPrevent:
+				if (sightedStateEntered) {
+					logger::debug("Reapplying See Through Scopes prevention after sightedStateEnter");
+				}
 				SendSeeThroughScopesEvent(false);
 				break;
 			case SeeThroughScopesAction::kRestore:
@@ -576,6 +644,7 @@ namespace ReFinedZoom
 
 			void PerFrameUpdate() override
 			{
+				InstallAnimationEventHook();
 				PluginUI::ProcessPending();
 				UpdateAiming();
 				PluginUI::UpdateZoomRepeats();
@@ -753,5 +822,6 @@ namespace ReFinedZoom
 		g_profileZoomMemory.Clear();
 		g_wasSighted = false;
 		g_wasSeeThroughScopesEnabled = GetSettings().seeThroughScopes;
+		g_sightedStateEntered.store(false);
 	}
 }

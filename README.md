@@ -78,7 +78,9 @@ when the weapon workbench closes, rather than by a periodic weapon check.
 The active profile is not saved; it is chosen by matching on load. The global debug
 logging flag is stored in `Data\F4SE\Plugins\refined_zoom.json` and toggled
 by **Debug logging** in the framework's Settings section (default: `false`);
-it applies immediately.
+it applies immediately. When enabled, the log includes animation graph events
+received by the player and sighted-state transitions. Not every animation
+graph input is necessarily reported as a player event.
 Mouse 4 cycles through the winning profiles in ascending layer order. If no profile
 matches, cycling uses the built-in defaults. Configure the key in
 the framework's Settings section. Each action has a keyboard/mouse binding and
@@ -122,7 +124,9 @@ existing profiles. When off, the plugin requests the same player
 subgraph reset used by STS-compatible side-aim scripts to prevent the scope
 model switch. Changes while aiming also request an immediate reset or, when
 enabling, send `sightedStateEnter` to the subgraph. This does not explicitly
-enable the vanilla scope overlay.
+enable the vanilla scope overlay. While still aiming with the setting off,
+the plugin also requests a reset when the player animation graph re-enters the
+sighted state, such as during some crouch and jump transitions.
 
 The current build declares support for Fallout 4 1.10.163 and 1.11.240. Runtime-specific
 Address Library IDs are used for each version, and game-data
