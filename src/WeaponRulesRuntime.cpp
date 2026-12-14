@@ -33,7 +33,7 @@ namespace ReFinedZoom
 		}
 
 		template <class T>
-		void AppendForms(std::vector<SearchableProfileForm>& a_result, bool a_weapon)
+		void AppendForms(std::vector<SearchableProfileForm>& a_result, ProfileFormKind a_kind)
 		{
 			auto* data = RE::TESDataHandler::GetSingleton();
 			if (!data) {
@@ -48,7 +48,9 @@ namespace ReFinedZoom
 				const char* editorId = form->GetFormEditorID();
 				auto label = std::format("{} [{} | {:06X}]{}", fullName, id->plugin, id->localId,
 					editorId && *editorId ? std::format(" {}", editorId) : std::string{});
-				a_result.push_back({ std::move(*id), std::move(label), a_weapon });
+				a_result.push_back({ std::move(*id), std::move(label),
+					a_kind == ProfileFormKind::kKeyword && editorId ? std::string{ editorId } : std::string{},
+					a_kind });
 			}
 		}
 	}
@@ -62,12 +64,14 @@ namespace ReFinedZoom
 			return std::nullopt;
 		}
 		RE::TESForm* object = nullptr;
+		RE::TBO_InstanceData* instanceData = nullptr;
 		{
 			const RE::BSAutoLock lock{ high->equippedItemsLock };
 			if (high->equippedItems.empty()) {
 				return std::nullopt;
 			}
 			object = high->equippedItems[0].item.object;
+			instanceData = static_cast<RE::TBO_InstanceData*>(high->equippedItems[0].item.instanceData.get());
 		}
 		if (!object || !object->Is(RE::ENUM_FORM_ID::kWEAP)) {
 			return std::nullopt;
@@ -79,6 +83,31 @@ namespace ReFinedZoom
 			return std::nullopt;
 		}
 		WeaponForProfile result{ std::move(*weapon), {}, RE::PowerArmor::ActorInPowerArmor(*player) };
+		const auto collectKeywords = [&result](const RE::BGSKeywordForm* keywordForm) {
+			if (!keywordForm) {
+				return;
+			}
+			keywordForm->ForEachKeyword([&result](RE::BGSKeyword* keyword) {
+				if (!keyword) {
+					return RE::BSContainer::ForEachResult::kContinue;
+				}
+				const char* editorId = keyword->GetFormEditorID();
+				if (editorId && *editorId) {
+					result.keywords.emplace_back(editorId);
+				}
+				return RE::BSContainer::ForEachResult::kContinue;
+			});
+		};
+		// BGSKeywordForm is a base of TESObjectWEAP at offset 0x150, so the cast
+		// must go through TESObjectWEAP; a void* cast would skip the adjustment.
+		if (const auto* weapon = object->As<RE::TESObjectWEAP>()) {
+			collectKeywords(static_cast<const RE::BGSKeywordForm*>(weapon));
+		}
+		// OMOD keywords are applied to the equipped instance, not stored on the
+		// OMOD form; GetKeywordData returns the merged keyword list when present.
+		if (instanceData) {
+			collectKeywords(instanceData->GetKeywordData());
+		}
 		std::size_t equippedCount = 0;
 		std::vector<std::uint32_t> attachmentIds;
 		{
@@ -134,8 +163,9 @@ namespace ReFinedZoom
 	std::vector<SearchableProfileForm> ReadProfileFormCatalog()
 	{
 		std::vector<SearchableProfileForm> result;
-		AppendForms<RE::TESObjectWEAP>(result, true);
-		AppendForms<RE::BGSMod::Attachment::Mod>(result, false);
+		AppendForms<RE::TESObjectWEAP>(result, ProfileFormKind::kWeapon);
+		AppendForms<RE::BGSMod::Attachment::Mod>(result, ProfileFormKind::kAttachment);
+		AppendForms<RE::BGSKeyword>(result, ProfileFormKind::kKeyword);
 		std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) { return a.label < b.label; });
 		return result;
 	}

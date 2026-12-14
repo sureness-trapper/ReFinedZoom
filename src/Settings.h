@@ -18,6 +18,8 @@ namespace ReFinedZoom
 	{
 		ProfileForm weapon;
 		std::vector<ProfileForm> attachments;
+		// Keyword editor IDs the weapon must have; empty means no keyword constraint.
+		std::vector<std::string> keywords;
 	};
 
 	struct Settings

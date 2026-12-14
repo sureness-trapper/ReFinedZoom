@@ -96,14 +96,19 @@ namespace SettingsTests
 		using namespace ReFinedZoom;
 		const WeaponForProfile weapon{
 			{ "Weapons.esp", 0x123 },
-			{ { "Optics.esm", 0x456 }, { "Weapons.esp", 0x789 } }
+			{ { "Optics.esm", 0x456 }, { "Weapons.esp", 0x789 } },
+			false,
+			{ "VATSEnabled", "CanBurn" }
 		};
 		const ProfileWeaponRule matching{
 			{ "weapons.ESP", 0x123 },
-			{ { "optics.esm", 0x456 }, { "WEAPONS.esp", 0x789 } }
+			{ { "optics.esm", 0x456 }, { "WEAPONS.esp", 0x789 } },
+			{ "vatsenabled" }
 		};
 		auto missingAttachment = matching;
 		missingAttachment.attachments.push_back({ "Optics.esm", 0x999 });
+		auto missingKeyword = matching;
+		missingKeyword.keywords.push_back("IgnoreRespiration");
 		const std::vector<ProfileCandidate> candidates{
 			{ "Wildcard", { 0, 0, {} } },
 			{ "Matched", { 0, 10, { matching } } },
@@ -116,6 +121,10 @@ namespace SettingsTests
 		TEST_REQUIRE_FALSE(winners.size() != 2 || winners[0].name != "Matched" || winners[1].name != "alpha" ||
 			MatchesProfileRules({ 0, 0, { missingAttachment } }, weapon) ||
 			!MatchesProfileRules({ 0, 0, { missingAttachment, matching } }, weapon));
+		auto noKeywords = matching;
+		noKeywords.keywords.clear();
+		TEST_REQUIRE_FALSE(MatchesProfileRules({ 0, 0, { missingKeyword } }, weapon) ||
+			!MatchesProfileRules({ 0, 0, { noKeywords } }, weapon));
 		const std::vector<ProfileCandidate> tiedWeaponProfiles{
 			{ "Alpha unmatched", { 0, 5, { missingAttachment } } },
 			{ "Zulu matched", { 0, 5, { matching } } },
@@ -328,34 +337,45 @@ namespace SettingsTests
 			!restoredRules.weaponRules[1].attachments.empty());
 		std::istringstream reorderedRules(
 			"{\"weaponRules\":[{\"attachments\":[{\"localId\":\"0x456\",\"plugin\":\"Optics.esm\"}],"
-			"\"weapon\":{\"localId\":\"0x123\",\"plugin\":\"Weapons.esp\"}}]," + fields);
+			"\"keywords\":[],\"weapon\":{\"localId\":\"0x123\",\"plugin\":\"Weapons.esp\"}}]," + fields);
+		std::istringstream keywordRule(
+			"{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\",\"localId\":\"0x123\"},"
+			"\"attachments\":[],\"keywords\":[\"VATSEnabled\", \"CanBurn\"]}]," + fields);
+		TEST_REQUIRE_FALSE(!ReadSettings(keywordRule, restoredRules) || restoredRules.weaponRules.size() != 1 ||
+			restoredRules.weaponRules[0].keywords.size() != 2 ||
+			restoredRules.weaponRules[0].keywords[0] != "VATSEnabled" ||
+			restoredRules.weaponRules[0].keywords[1] != "CanBurn");
+		std::istringstream emptyKeyword(
+			"{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\",\"localId\":\"0x123\"},"
+			"\"attachments\":[],\"keywords\":[\"\"]}]," + fields);
+		TEST_REQUIRE_FALSE(ReadSettings(emptyKeyword, restoredRules));
 		TEST_REQUIRE_FALSE(!ReadSettings(reorderedRules, restoredRules) || restoredRules.weaponRules.size() != 1 ||
 			!MatchesProfileRules({ 0, 0, restoredRules.weaponRules }, weapon));
 		std::istringstream mixedCaseHex(
 			"{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\",\"localId\":\"0X0000aBcD\"},"
-			"\"attachments\":[]}]," + fields);
+			"\"attachments\":[],\"keywords\":[]}]," + fields);
 		TEST_REQUIRE_FALSE(!ReadSettings(mixedCaseHex, restoredRules) || restoredRules.weaponRules[0].weapon.localId != 0xABCD);
 		const std::vector<std::string> invalidHexIds{
 			"0x", "123", "0x12G4", "0x1000000", "0x100000000", "0x-1"
 		};
 		for (const auto& id : invalidHexIds) {
 			std::istringstream invalidHex("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
-				"\"localId\":\"" + id + "\"},\"attachments\":[]}]," + fields);
+				"\"localId\":\"" + id + "\"},\"attachments\":[],\"keywords\":[]}]," + fields);
 			TEST_REQUIRE_FALSE(ReadSettings(invalidHex, restoredRules));
 		}
 		std::istringstream decimalWeapon("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
-			"\"localId\":291},\"attachments\":[]}]," + fields);
+			"\"localId\":291},\"attachments\":[],\"keywords\":[]}]," + fields);
 		std::istringstream decimalAttachment("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
-			"\"localId\":\"0x123\"},\"attachments\":[{\"plugin\":\"Optics.esm\",\"localId\":1110}]}]," + fields);
+			"\"localId\":\"0x123\"},\"attachments\":[{\"plugin\":\"Optics.esm\",\"localId\":1110}],\"keywords\":[]}]," + fields);
 		TEST_REQUIRE_FALSE(ReadSettings(decimalWeapon, restoredRules) || ReadSettings(decimalAttachment, restoredRules));
 		std::istringstream invalidRule("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"bad/name.esp\","
-			"\"localId\":\"0x1\"},\"attachments\":[]}]," + fields);
+			"\"localId\":\"0x1\"},\"attachments\":[],\"keywords\":[]}]," + fields);
 		std::istringstream invalidId("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
-			"\"localId\":\"0x1000000\"},\"attachments\":[]}]," + fields);
+			"\"localId\":\"0x1000000\"},\"attachments\":[],\"keywords\":[]}]," + fields);
 		std::istringstream missingRuleField("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
 			"\"localId\":\"0x1\"}}]," + fields);
 		std::istringstream trailingRuleComma("{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\","
-			"\"localId\":\"0x1\"},\"attachments\":[]},]," + fields);
+			"\"localId\":\"0x1\"},\"attachments\":[],\"keywords\":[]},]," + fields);
 		TEST_REQUIRE_FALSE(ReadSettings(invalidRule, restoredRules) || ReadSettings(invalidId, restoredRules) ||
 			ReadSettings(missingRuleField, restoredRules) || ReadSettings(trailingRuleComma, restoredRules));
 		std::istringstream enabled("{\"staticOptics\":true," + fields);

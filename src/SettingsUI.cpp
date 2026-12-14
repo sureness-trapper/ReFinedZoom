@@ -48,10 +48,10 @@ namespace ReFinedZoom::PluginUI::Detail
 			std::lock_guard lock{ g_uiMutex };
 			catalog = g_uiFormCatalog;
 		}
-		const auto formLabel = [&](const ProfileForm& form, bool weapon) {
+		const auto formLabel = [&](const ProfileForm& form, ProfileFormKind kind) {
 			if (catalog) {
 				const auto found = std::find_if(catalog->begin(), catalog->end(), [&](const auto& entry) {
-					return entry.weapon == weapon && SameProfileForm(entry.form, form);
+					return entry.kind == kind && SameProfileForm(entry.form, form);
 				});
 				if (found != catalog->end()) {
 					return found->label;
@@ -64,22 +64,33 @@ namespace ReFinedZoom::PluginUI::Detail
 
 		ImGuiMCP::Separator();
 		ImGuiMCP::Text("Weapon rules");
-		ImGuiMCP::TextWrapped("A profile without rules matches every weapon. A rule requires its weapon and all listed attachments.");
+		ImGuiMCP::TextWrapped("A profile without rules matches every weapon. A rule requires its weapon, all listed attachments, and all listed keywords.");
 		if (rules.empty()) {
 			ImGuiMCP::TextDisabled("No rules yet; add one below.");
 		}
 		for (std::size_t i = 0; i < rules.size(); ++i) {
 			auto& rule = rules[i];
-			const auto weaponLabel = formLabel(rule.weapon, true);
+			const auto weaponLabel = formLabel(rule.weapon, ProfileFormKind::kWeapon);
 			std::string attachmentSummary;
 			for (const auto& attachment : rule.attachments) {
 				if (!attachmentSummary.empty()) {
 					attachmentSummary += ", ";
 				}
-				attachmentSummary += formLabel(attachment, false);
+				attachmentSummary += formLabel(attachment, ProfileFormKind::kAttachment);
 			}
-			const auto summary = std::format("{} | requires: {}", weaponLabel,
-				rule.attachments.empty() ? std::string{ "none" } : attachmentSummary);
+			const std::string keywordSummary = rule.keywords.empty() ?
+				std::string{} : std::format(" | keywords: {}", [&] {
+					std::string joined;
+					for (const auto& keyword : rule.keywords) {
+						if (!joined.empty()) {
+							joined += ", ";
+						}
+						joined += keyword;
+					}
+					return joined;
+				}());
+			const auto summary = std::format("{} | requires: {}{}", weaponLabel,
+				rule.attachments.empty() ? std::string{ "none" } : attachmentSummary, keywordSummary);
 			ImGuiMCP::PushID(static_cast<int>(i));
 			const bool open = ImGuiMCP::TreeNodeEx(summary.c_str(),
 				ImGuiMCP::ImGuiTreeNodeFlags_Framed | ImGuiMCP::ImGuiTreeNodeFlags_SpanAvailWidth |
@@ -105,7 +116,14 @@ namespace ReFinedZoom::PluginUI::Detail
 					ImGuiMCP::BulletText("No required attachments");
 				} else {
 					for (const auto& attachment : rule.attachments) {
-						ImGuiMCP::TextWrapped("Requires: %s", formLabel(attachment, false).c_str());
+						ImGuiMCP::TextWrapped("Requires: %s", formLabel(attachment, ProfileFormKind::kAttachment).c_str());
+					}
+				}
+				if (rule.keywords.empty()) {
+					ImGuiMCP::BulletText("No required keywords");
+				} else {
+					for (const auto& keyword : rule.keywords) {
+						ImGuiMCP::TextWrapped("Requires keyword: %s", keyword.c_str());
 					}
 				}
 				ImGuiMCP::PopTextWrapPos();
@@ -115,10 +133,22 @@ namespace ReFinedZoom::PluginUI::Detail
 				ImGuiMCP::TextDisabled("Required attachments");
 				for (std::size_t j = 0; j < rule.attachments.size(); ++j) {
 					ImGuiMCP::PushID(static_cast<int>(j));
-					ImGuiMCP::BulletText("%s", formLabel(rule.attachments[j], false).c_str());
+					ImGuiMCP::BulletText("%s", formLabel(rule.attachments[j], ProfileFormKind::kAttachment).c_str());
 					ImGuiMCP::SameLine();
 					if (ImGuiMCP::SmallButton("Remove")) {
 						rule.attachments.erase(rule.attachments.begin() + static_cast<long>(j));
+						changed = true;
+						break;
+					}
+					ImGuiMCP::PopID();
+				}
+				ImGuiMCP::TextDisabled("Required keywords");
+				for (std::size_t j = 0; j < rule.keywords.size(); ++j) {
+					ImGuiMCP::PushID(static_cast<int>(1000 + static_cast<int>(j)));
+					ImGuiMCP::BulletText("%s", rule.keywords[j].c_str());
+					ImGuiMCP::SameLine();
+					if (ImGuiMCP::SmallButton("Remove")) {
+						rule.keywords.erase(rule.keywords.begin() + static_cast<long>(j));
 						changed = true;
 						break;
 					}
@@ -130,10 +160,10 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 
 		ImGuiMCP::SeparatorText("Add a rule");
-		const char* kinds[] = { "Weapons", "Attachments" };
+		const char* kinds[] = { "Weapons", "Attachments", "Keywords" };
 		ImGuiMCP::SetNextItemWidth(175.0F);
 		if (ImGuiMCP::BeginCombo("Search type##RuleKind", kinds[kind], 0)) {
-			for (int i = 0; i < 2; ++i) {
+			for (int i = 0; i < 3; ++i) {
 				if (ImGuiMCP::Selectable(kinds[i], i == kind)) {
 					kind = i;
 				}
@@ -162,10 +192,13 @@ namespace ReFinedZoom::PluginUI::Detail
 			lastSearch = query;
 			lastKind = kind;
 			searchResults.clear();
+			static const ProfileFormKind searchKinds[] = {
+				ProfileFormKind::kWeapon, ProfileFormKind::kAttachment, ProfileFormKind::kKeyword
+			};
 			if (catalog && query.size() >= 2) {
 				for (std::size_t i = 0; i < catalog->size() && searchResults.size() < 100; ++i) {
 					const auto& entry = (*catalog)[i];
-					if (entry.weapon == (kind == 0) && containsInsensitive(entry.label, query)) {
+					if (entry.kind == searchKinds[kind] && containsInsensitive(entry.label, query)) {
 						searchResults.push_back(i);
 					}
 				}
@@ -180,7 +213,7 @@ namespace ReFinedZoom::PluginUI::Detail
 					ImGuiMCP::TextWrapped("%s", entry.label.c_str());
 					ImGuiMCP::SameLine();
 					if (ImGuiMCP::SmallButton("Add as weapon rule")) {
-						rules.push_back({ entry.form, {} });
+						rules.push_back({ entry.form, {}, {} });
 						changed = true;
 					}
 				} else if (rules.empty()) {
@@ -190,13 +223,19 @@ namespace ReFinedZoom::PluginUI::Detail
 					ImGuiMCP::SameLine();
 					if (ImGuiMCP::BeginCombo("Add to##RuleTarget", "Add to...", 0)) {
 						for (std::size_t r = 0; r < rules.size(); ++r) {
-							const auto targetLabel = std::format("{}##AddTo{}", formLabel(rules[r].weapon, true), r);
+							const auto targetLabel = std::format("{}##AddTo{}", formLabel(rules[r].weapon, ProfileFormKind::kWeapon), r);
 							if (ImGuiMCP::Selectable(targetLabel.c_str(), false)) {
-								auto& attachments = rules[r].attachments;
-								if (std::none_of(attachments.begin(), attachments.end(), [&](const auto& attachment) {
-										return SameProfileForm(attachment, entry.form);
-									})) {
-									attachments.push_back(entry.form);
+								auto& rule = rules[r];
+								if (kind == 1) {
+									if (std::none_of(rule.attachments.begin(), rule.attachments.end(), [&](const auto& attachment) {
+											return SameProfileForm(attachment, entry.form);
+										})) {
+										rule.attachments.push_back(entry.form);
+										changed = true;
+									}
+								} else if (!entry.editorId.empty() &&
+									std::find(rule.keywords.begin(), rule.keywords.end(), entry.editorId) == rule.keywords.end()) {
+									rule.keywords.push_back(entry.editorId);
 									changed = true;
 								}
 							}

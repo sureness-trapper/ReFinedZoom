@@ -94,6 +94,7 @@ namespace ReFinedZoom
 				ProfileWeaponRule rule;
 				bool weaponSeen = false;
 				bool attachmentsSeen = false;
+				bool keywordsSeen = false;
 				for (;;) {
 					std::string key;
 					if (!ReadRuleString(a_input, key) || (a_input >> std::ws).get() != ':') {
@@ -104,6 +105,22 @@ namespace ReFinedZoom
 						if (!ReadProfileForm(a_input, rule.weapon)) {
 							return false;
 						}
+					} else if (key == "keywords" && !keywordsSeen) {
+						keywordsSeen = true;
+						if ((a_input >> std::ws).get() != '[') {
+							return false;
+						}
+						while ((a_input >> std::ws).peek() != ']') {
+							if (!rule.keywords.empty() && a_input.get() != ',') {
+								return false;
+							}
+							std::string keyword;
+							if (!ReadRuleString(a_input, keyword) || keyword.empty()) {
+								return false;
+							}
+							rule.keywords.push_back(std::move(keyword));
+						}
+						a_input.get();
 					} else if (key == "attachments" && !attachmentsSeen) {
 						attachmentsSeen = true;
 						if ((a_input >> std::ws).get() != '[') {
@@ -131,7 +148,7 @@ namespace ReFinedZoom
 						return false;
 					}
 				}
-				if (!weaponSeen || !attachmentsSeen) {
+				if (!weaponSeen || !attachmentsSeen || !keywordsSeen) {
 					return false;
 				}
 				a_rules.push_back(std::move(rule));
@@ -283,6 +300,13 @@ namespace ReFinedZoom
 					a_output << ", ";
 				}
 				writeForm(rule.attachments[j]);
+			}
+			a_output << "], \"keywords\": [";
+			for (std::size_t j = 0; j < rule.keywords.size(); ++j) {
+				if (j) {
+					a_output << ", ";
+				}
+				a_output << "\"" << rule.keywords[j] << "\"";
 			}
 			a_output << "]}";
 		}

@@ -27,6 +27,8 @@ namespace ReFinedZoom
 		ProfileForm weapon;
 		std::vector<ProfileForm> attachments;
 		bool inPowerArmor{ false };
+		// Editor IDs of the keywords on the equipped weapon and its installed OMODs.
+		std::vector<std::string> keywords;
 	};
 
 	struct ProfileCandidate
@@ -60,6 +62,10 @@ namespace ReFinedZoom
 				std::all_of(rule.attachments.begin(), rule.attachments.end(), [&](const auto& required) {
 					return std::any_of(a_weapon.attachments.begin(), a_weapon.attachments.end(),
 						[&](const auto& attached) { return SameProfileForm(required, attached); });
+				}) &&
+				std::all_of(rule.keywords.begin(), rule.keywords.end(), [&](const auto& required) {
+					return std::any_of(a_weapon.keywords.begin(), a_weapon.keywords.end(),
+						[&](const auto& keyword) { return SameProfileName(required, keyword); });
 				});
 		});
 	}
