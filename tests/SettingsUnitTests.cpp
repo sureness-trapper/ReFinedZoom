@@ -125,6 +125,13 @@ namespace SettingsTests
 		noKeywords.keywords.clear();
 		TEST_REQUIRE_FALSE(MatchesProfileRules({ 0, 0, { missingKeyword } }, weapon) ||
 			!MatchesProfileRules({ 0, 0, { noKeywords } }, weapon));
+		auto anyWeapon = matching;
+		anyWeapon.weapon = ProfileForm{};
+		auto anyWeaponMissingAttachment = anyWeapon;
+		anyWeaponMissingAttachment.attachments.clear();
+		anyWeaponMissingAttachment.attachments.push_back({ "Optics.esm", 0x999 });
+		TEST_REQUIRE_FALSE(!MatchesProfileRules({ 0, 0, { anyWeapon } }, weapon) ||
+			MatchesProfileRules({ 0, 0, { anyWeaponMissingAttachment } }, weapon));
 		const std::vector<ProfileCandidate> tiedWeaponProfiles{
 			{ "Alpha unmatched", { 0, 5, { missingAttachment } } },
 			{ "Zulu matched", { 0, 5, { matching } } },
@@ -351,6 +358,22 @@ namespace SettingsTests
 		TEST_REQUIRE_FALSE(ReadSettings(emptyKeyword, restoredRules));
 		TEST_REQUIRE_FALSE(!ReadSettings(reorderedRules, restoredRules) || restoredRules.weaponRules.size() != 1 ||
 			!MatchesProfileRules({ 0, 0, restoredRules.weaponRules }, weapon));
+		std::istringstream anyWeaponRule(
+			"{\"weaponRules\":[{\"weapon\":{\"plugin\":\"\",\"localId\":\"0x000000\"},"
+			"\"attachments\":[],\"keywords\":[]}]," + fields);
+		Settings anyWeaponRestored;
+		const bool anyWeaponRead = ReadSettings(anyWeaponRule, anyWeaponRestored);
+		TEST_REQUIRE_FALSE(!anyWeaponRead || anyWeaponRestored.weaponRules.size() != 1 ||
+			!anyWeaponRestored.weaponRules[0].weapon.plugin.empty() ||
+			!MatchesProfileRules({ 0, 0, anyWeaponRestored.weaponRules }, weapon));
+		Settings anyWeaponSettings;
+		anyWeaponSettings.weaponRules = { matching };
+		anyWeaponSettings.weaponRules[0].weapon = ProfileForm{};
+		std::stringstream clearedWeaponSaved;
+		WriteSettings(clearedWeaponSaved, anyWeaponSettings);
+		TEST_REQUIRE_FALSE(clearedWeaponSaved.str().find("\"localId\": \"0x000000\"") == std::string::npos ||
+			!ReadSettings(clearedWeaponSaved, restoredRules) ||
+			!restoredRules.weaponRules[0].weapon.plugin.empty());
 		std::istringstream mixedCaseHex(
 			"{\"weaponRules\":[{\"weapon\":{\"plugin\":\"Weapons.esp\",\"localId\":\"0X0000aBcD\"},"
 			"\"attachments\":[],\"keywords\":[]}]," + fields);

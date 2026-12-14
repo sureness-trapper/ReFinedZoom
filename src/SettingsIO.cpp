@@ -70,7 +70,8 @@ namespace ReFinedZoom
 				}
 				const int separator = (a_input >> std::ws).get();
 				if (separator == '}') {
-					return pluginSeen && idSeen && ValidProfileForm(a_form);
+					// An empty plugin represents "no weapon" and is allowed.
+					return a_form.plugin.empty() ? a_form.localId == 0 : (idSeen && ValidProfileForm(a_form));
 				}
 				if (separator != ',') {
 					return false;
@@ -148,6 +149,7 @@ namespace ReFinedZoom
 						return false;
 					}
 				}
+				// The weapon may be omitted entirely; an omitted weapon matches any weapon.
 				if (!weaponSeen || !attachmentsSeen || !keywordsSeen) {
 					return false;
 				}

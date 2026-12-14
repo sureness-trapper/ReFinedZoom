@@ -64,13 +64,15 @@ namespace ReFinedZoom::PluginUI::Detail
 
 		ImGuiMCP::Separator();
 		ImGuiMCP::Text("Weapon rules");
-		ImGuiMCP::TextWrapped("A profile without rules matches every weapon. A rule requires its weapon, all listed attachments, and all listed keywords.");
+		ImGuiMCP::TextWrapped("A profile without rules matches every weapon. A rule requires all listed attachments and keywords; a rule with no weapon set matches any weapon.");
 		if (rules.empty()) {
 			ImGuiMCP::TextDisabled("No rules yet; add one below.");
 		}
 		for (std::size_t i = 0; i < rules.size(); ++i) {
 			auto& rule = rules[i];
-			const auto weaponLabel = formLabel(rule.weapon, ProfileFormKind::kWeapon);
+			const bool hasWeapon = !rule.weapon.plugin.empty();
+			const std::string weaponLabel = hasWeapon ?
+				formLabel(rule.weapon, ProfileFormKind::kWeapon) : std::string{ "Any weapon" };
 			std::string attachmentSummary;
 			for (const auto& attachment : rule.attachments) {
 				if (!attachmentSummary.empty()) {
@@ -106,12 +108,19 @@ namespace ReFinedZoom::PluginUI::Detail
 					changed = true;
 					break;
 				}
+				if (hasWeapon && ImGuiMCP::MenuItem("Remove weapon")) {
+					rule.weapon = ProfileForm{};
+					ImGuiMCP::EndPopup();
+					ImGuiMCP::PopID();
+					changed = true;
+					break;
+				}
 				ImGuiMCP::EndPopup();
 			}
 			if (ImGuiMCP::IsItemHovered()) {
 				ImGuiMCP::BeginTooltip();
 				ImGuiMCP::PushTextWrapPos(420.0F);
-				ImGuiMCP::TextWrapped("Weapon: %s", weaponLabel.c_str());
+				ImGuiMCP::TextWrapped(hasWeapon ? "Weapon: %s" : "Matches any weapon", weaponLabel.c_str());
 				if (rule.attachments.empty()) {
 					ImGuiMCP::BulletText("No required attachments");
 				} else {
@@ -160,6 +169,11 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 
 		ImGuiMCP::SeparatorText("Add a rule");
+		if (ImGuiMCP::Button("Add empty rule")) {
+			rules.push_back({});
+			changed = true;
+		}
+		ImGuiMCP::TextWrapped("An empty rule matches any weapon; right-click its card to remove the weapon or the rule.");
 		const char* kinds[] = { "Weapons", "Attachments", "Keywords" };
 		ImGuiMCP::SetNextItemWidth(175.0F);
 		if (ImGuiMCP::BeginCombo("Search type##RuleKind", kinds[kind], 0)) {
@@ -216,14 +230,13 @@ namespace ReFinedZoom::PluginUI::Detail
 						rules.push_back({ entry.form, {}, {} });
 						changed = true;
 					}
-				} else if (rules.empty()) {
-					ImGuiMCP::TextDisabled("%s", entry.label.c_str());
 				} else {
 					ImGuiMCP::TextWrapped("%s", entry.label.c_str());
 					ImGuiMCP::SameLine();
 					if (ImGuiMCP::BeginCombo("Add to##RuleTarget", "Add to...", 0)) {
 						for (std::size_t r = 0; r < rules.size(); ++r) {
-							const auto targetLabel = std::format("{}##AddTo{}", formLabel(rules[r].weapon, ProfileFormKind::kWeapon), r);
+							const auto targetLabel = std::format("{}##AddTo{}",
+								rules[r].weapon.plugin.empty() ? "Any weapon" : formLabel(rules[r].weapon, ProfileFormKind::kWeapon), r);
 							if (ImGuiMCP::Selectable(targetLabel.c_str(), false)) {
 								auto& rule = rules[r];
 								if (kind == 1) {

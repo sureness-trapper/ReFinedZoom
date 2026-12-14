@@ -58,8 +58,9 @@ namespace ReFinedZoom
 			return true;
 		}
 		return std::any_of(a_rules.weapons.begin(), a_rules.weapons.end(), [&](const auto& rule) {
-			return SameProfileForm(rule.weapon, a_weapon.weapon) &&
-				std::all_of(rule.attachments.begin(), rule.attachments.end(), [&](const auto& required) {
+			// An empty rule weapon matches any weapon.
+			const bool weaponMatches = rule.weapon.plugin.empty() || SameProfileForm(rule.weapon, a_weapon.weapon);
+			return weaponMatches && std::all_of(rule.attachments.begin(), rule.attachments.end(), [&](const auto& required) {
 					return std::any_of(a_weapon.attachments.begin(), a_weapon.attachments.end(),
 						[&](const auto& attached) { return SameProfileForm(required, attached); });
 				}) &&

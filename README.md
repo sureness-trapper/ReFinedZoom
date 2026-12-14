@@ -52,11 +52,13 @@ keyword with an inline remove button. Right-click a card header and choose
 name, editor ID, plugin, or hexadecimal local form ID using the type selector
 (Weapons / Attachments / Keywords), then use the explicit control on each
 result: "Add as weapon rule" for weapons, or an "Add to..." menu naming a rule
-for attachments and keywords. Nothing is added implicitly. A rule requires its
-weapon, all listed attachments, and all listed keywords (keyword editor IDs;
-keywords from the weapon record and keywords applied by installed OMODs count
-together; an empty list places no keyword constraint); multiple weapon rules
-are alternatives. Save the profile to apply the changes. Profile JSON requires
+for attachments and keywords. **Add empty rule** creates a rule with no weapon
+set, which matches any weapon. Nothing is added implicitly. A rule requires all listed attachments and all listed keywords
+(keyword editor IDs; keywords from the weapon record and keywords applied by
+installed OMODs count together; an empty list places no keyword constraint).
+A rule with no weapon set matches any weapon; right-click a card header and
+choose **Remove weapon** to clear its weapon. Multiple weapon rules are
+alternatives. Save the profile to apply the changes. Profile JSON requires
 local IDs as hexadecimal strings, for example `"0x001234"`; decimal IDs are not
 accepted. Records can be refreshed after loading a game.
 

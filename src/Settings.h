@@ -16,6 +16,7 @@ namespace ReFinedZoom
 
 	struct ProfileWeaponRule
 	{
+		// An invalid (empty) weapon matches any weapon, subject to the other requirements.
 		ProfileForm weapon;
 		std::vector<ProfileForm> attachments;
 		// Keyword editor IDs the weapon must have; empty means no keyword constraint.
@@ -64,7 +65,7 @@ namespace ReFinedZoom
 			std::isfinite(a_settings.offsetZ) && validAngle(a_settings.yaw) &&
 			validAngle(a_settings.pitch) && validAngle(a_settings.roll) &&
 			std::all_of(a_settings.weaponRules.begin(), a_settings.weaponRules.end(), [](const auto& rule) {
-				return ValidProfileForm(rule.weapon) &&
+				return (rule.weapon.plugin.empty() || ValidProfileForm(rule.weapon)) &&
 					std::all_of(rule.attachments.begin(), rule.attachments.end(), ValidProfileForm);
 			});
 	}
