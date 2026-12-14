@@ -47,13 +47,13 @@ Profiles have signed integer
 Profiles without weapon rules match any weapon. Each rule appears in the
 profile panel as a collapsible card summarizing its weapon, required
 attachments, and required keywords; expanding it lists every attachment and
-keyword with an inline remove button. Right-click a card header and choose
-**Remove rule** to delete the whole rule. To add records, search loaded forms by
-name, editor ID, plugin, or hexadecimal local form ID using the type selector
-(Weapons / Attachments / Keywords), then use the explicit control on each
-result: "Add as weapon rule" for weapons, or an "Add to..." menu naming a rule
-for attachments and keywords. **Add empty rule** creates a rule with no weapon
-set, which matches any weapon. Nothing is added implicitly. A rule requires all listed attachments and all listed keywords
+keyword with an inline remove button. **Add empty rule** creates a rule with no
+weapon set, which matches any weapon. Right-click a rule card header to open
+its menu: **Add weapon/attachment/keyword...** opens a picker window where you
+search loaded forms by name, editor ID, plugin, or hexadecimal local form ID
+(type selector: Weapons / Attachments / Keywords) and add each result to that
+rule; adding a weapon replaces the rule's weapon. The same menu offers
+**Remove weapon** and **Remove rule**. Nothing is added implicitly. A rule requires all listed attachments and all listed keywords
 (keyword editor IDs; keywords from the weapon record and keywords applied by
 installed OMODs count together; an empty list places no keyword constraint).
 A rule with no weapon set matches any weapon; right-click a card header and
