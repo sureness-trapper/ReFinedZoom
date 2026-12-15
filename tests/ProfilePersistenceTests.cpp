@@ -179,8 +179,9 @@ namespace SettingsTests
 			invalid << "invalid json";
 		}
 		LoadSettings();
-		TEST_REQUIRE_FALSE(ProfileCacheReady() || GetSettings().pitch != 33.0F ||
-			LoadProfile("External", loaded) || ListProfiles().size() != 2);
+		// Invalid profile is skipped; valid profiles still load.
+		TEST_REQUIRE_FALSE(!ProfileCacheReady() || !LoadProfile("External", loaded) ||
+			loaded.pitch != defaults.pitch || ListProfiles().size() != 1);
 		{
 			std::ofstream repaired(cachePath);
 			WriteSettings(repaired, cached);

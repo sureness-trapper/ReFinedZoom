@@ -228,8 +228,8 @@ namespace ReFinedZoom::PluginUI::Detail
 			if (IsActiveProfile(name)) {
 				settings = GetSettings();
 			} else if (!LoadProfile(name, settings)) {
-				SetStatus("Could not read profile '" + ProfileDisplayName(name) + "'. Check the log.");
-				return false;
+				logger::error("Could not read profile '{}'; skipping", name);
+				continue;
 			}
 			a_candidates.push_back({ name, { settings.layer, settings.priority, settings.weaponRules, settings.powerArmorOnly } });
 		}

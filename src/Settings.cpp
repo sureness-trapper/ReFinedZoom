@@ -186,11 +186,10 @@ namespace ReFinedZoom
 						Settings settings;
 						std::ifstream input(path);
 						if (!ReadSettings(input, settings)) {
-							logger::error("Invalid or unreadable profile '{}'; profile cache was not refreshed", path.string());
-							g_state.cacheReady = false;
-							return false;
+								logger::error("Invalid or unreadable profile '{}'; skipping", path.string());
+							} else {
+								profiles.push_back({ std::move(name), std::move(settings) });
 						}
-						profiles.push_back({ std::move(name), std::move(settings) });
 					}
 				}
 				iterator.increment(error);
