@@ -392,7 +392,6 @@ namespace ReFinedZoom::PluginUI::Detail
 		// (re)created, which is exactly the frame we want.
 		if (ImGuiMCP::IsWindowAppearing()) {
 			createForWeapon = weaponHasZoomData;
-			logger::info("IsWindowAppearing: weaponHasZoomData={} createForWeapon={}", weaponHasZoomData, createForWeapon);
 		}
 		ImGuiMCP::BeginDisabled(!weaponHasZoomData);
 		ImGuiMCP::Checkbox("For current weapon##CreateForWeapon", &createForWeapon);
