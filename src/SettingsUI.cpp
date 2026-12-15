@@ -323,17 +323,28 @@ namespace ReFinedZoom::PluginUI::Detail
 		static std::string suggestedName;
 		static int filter = 0;
 		static bool createForWeapon = true;
+		static bool weaponHasZoomData = false;
 
 		std::vector<std::string> profiles;
 		std::vector<std::string> winners;
 		bool weaponAvailable;
-		bool weaponHasZoomData;
 		{
 			std::lock_guard lock{ g_uiMutex };
 			profiles = g_uiProfiles;
 			winners = g_uiWinners;
 			weaponAvailable = g_uiWeaponAvailable;
-			weaponHasZoomData = g_uiWeaponHasZoomData;
+		}
+
+		// Evaluate eligibility when the UI opens: checked when a weapon with
+		// zoom data is equipped, otherwise greyed out and unchecked. ImGui's
+		// IsWindowAppearing() is true on the first frame after the window is
+		// (re)created, which is exactly the frame we want.
+		if (ImGuiMCP::IsWindowAppearing()) {
+			{
+				std::lock_guard lock{ g_uiMutex };
+				weaponHasZoomData = g_uiWeaponHasZoomData;
+			}
+			createForWeapon = weaponHasZoomData;
 		}
 
 		const auto nextName = NextProfileName(profiles);
@@ -386,13 +397,6 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 		ImGuiMCP::EndDisabled();
 		ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
-		// Evaluate eligibility when the UI opens: checked when a weapon with
-		// zoom data is equipped, otherwise greyed out and unchecked. ImGui's
-		// IsWindowAppearing() is true on the first frame after the window is
-		// (re)created, which is exactly the frame we want.
-		if (ImGuiMCP::IsWindowAppearing()) {
-			createForWeapon = weaponHasZoomData;
-		}
 		ImGuiMCP::BeginDisabled(!weaponHasZoomData);
 		ImGuiMCP::Checkbox("For current weapon##CreateForWeapon", &createForWeapon);
 		ImGuiMCP::EndDisabled();
