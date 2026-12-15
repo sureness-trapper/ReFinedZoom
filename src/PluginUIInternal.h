@@ -106,6 +106,7 @@ namespace ReFinedZoom::PluginUI::Detail
 	extern bool g_uiWeaponAvailable;
 	// True when the equipped weapon has zoom data, so its camera offset can be read.
 	extern bool g_uiWeaponHasZoomData;
+	extern std::atomic<bool> g_createForWeaponNeedsEval;
 	extern std::string g_uiActiveProfile;
 	extern std::string g_uiRunningProfile;
 	extern std::uint64_t g_uiProfileGeneration;

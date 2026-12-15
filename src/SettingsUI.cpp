@@ -386,15 +386,16 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 		ImGuiMCP::EndDisabled();
 		ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
+		// Evaluate eligibility when the UI opens: checked when a weapon with
+		// zoom data is equipped, otherwise greyed out and unchecked. The
+		// framework stops calling this render function while the window is
+		// closed, so the game thread detects the open transition and raises
+		// g_createForWeaponNeedsEval; later frames keep the user's choice.
+		if (g_createForWeaponNeedsEval.exchange(false)) {
+			createForWeapon = weaponHasZoomData;
+		}
 		ImGuiMCP::BeginDisabled(!weaponHasZoomData);
 		ImGuiMCP::Checkbox("For current weapon##CreateForWeapon", &createForWeapon);
-		if (ImGuiMCP::IsItemHovered() && !weaponHasZoomData) {
-			ImGuiMCP::BeginTooltip();
-			ImGuiMCP::PushTextWrapPos(420.0F);
-			ImGuiMCP::TextWrapped("Equip a weapon with zoom data to create a weapon-specific profile.");
-			ImGuiMCP::PopTextWrapPos();
-			ImGuiMCP::EndTooltip();
-		}
 		ImGuiMCP::EndDisabled();
 		if (ImGuiMCP::Button("Create new profile")) {
 			if (createForWeapon && weaponHasZoomData) {
@@ -548,7 +549,8 @@ namespace ReFinedZoom::PluginUI::Detail
 			ImGuiMCP::ImVec2{ kSettingsWindowWidth, kSettingsWindowHeight },
 			ImGuiMCP::ImGuiCond_FirstUseEver);
 		bool open = true;
-		if (ImGuiMCP::Begin("ReFined Zoom Settings##RefinedZoomSettings", &open, 0)) {
+		const bool visible = ImGuiMCP::Begin("ReFined Zoom Settings##RefinedZoomSettings", &open, 0);
+		if (visible) {
 			RenderSettings();
 		}
 		ImGuiMCP::End();

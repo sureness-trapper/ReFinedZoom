@@ -169,6 +169,7 @@ namespace ReFinedZoom::PluginUI
 		std::vector<std::string> g_uiWinners;
 		bool g_uiWeaponAvailable{ false };
 	bool g_uiWeaponHasZoomData{ false };
+	std::atomic<bool> g_createForWeaponNeedsEval{ false };
 		std::string g_uiActiveProfile;
 		std::string g_uiRunningProfile;
 		std::uint64_t g_uiProfileGeneration{ 0 };
@@ -290,6 +291,12 @@ namespace ReFinedZoom::PluginUI
 	{
 		ProcessPendingCommands();
 		ProcessWeaponEvents();
+		static bool s_wasOpen = false;
+		const bool isOpen = g_settingsWindow && g_settingsWindow->IsOpen.load();
+		if (isOpen && !s_wasOpen) {
+			g_createForWeaponNeedsEval = true;
+		}
+		s_wasOpen = isOpen;
 	}
 
 	void CancelZoomRepeats()
