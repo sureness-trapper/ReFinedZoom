@@ -298,7 +298,7 @@ namespace ReFinedZoom::PluginUI::Detail
 			auto* player = RuntimeAccess::GetPlayerCharacter();
 			if (player && GetSettings().powerArmorOnly && !RE::PowerArmor::ActorInPowerArmor(*player) &&
 				ActivateLoadedProfile({}, Settings{})) {
-				SetStatus("Power armor is required; built-in defaults are active.");
+				SetStatus("Power armor is required; mod is inactive.");
 			}
 			return;
 		}
@@ -319,7 +319,7 @@ namespace ReFinedZoom::PluginUI::Detail
 			LoadProfileByName(update.name);
 		} else if (update.action == ProfileUpdateAction::kDefaults) {
 			if (ActivateLoadedProfile({}, Settings{})) {
-				SetStatus("No profile matches; built-in defaults are active.");
+				SetStatus("No profile matches; mod is inactive.");
 			}
 		} else {
 			PublishProfiles();

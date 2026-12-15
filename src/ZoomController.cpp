@@ -646,6 +646,12 @@ namespace ReFinedZoom
 			{
 				InstallAnimationEventHook();
 				PluginUI::ProcessPending();
+				// Skip zoom/STS processing when no profile is active (compatibility mode).
+				// The mod's code still runs for UI and profile management, but we don't
+				// modify camera, FOV, or STS behavior.
+				if (GetActiveProfile().empty()) {
+					return;
+				}
 				UpdateAiming();
 				PluginUI::UpdateZoomRepeats();
 				const auto now = AimPoseTime();
