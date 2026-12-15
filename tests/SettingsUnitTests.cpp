@@ -58,6 +58,13 @@ namespace SettingsTests
 			offset != RE::NiPoint3{ 12.0F, 16.0F, 36.0F });
 		offsetOwnership.Restore(offset);
 		TEST_REQUIRE_FALSE(offset != RE::NiPoint3{ 10.0F, 20.0F, 30.0F });
+		// Absolute mode replaces the captured offset instead of adding to it,
+		// and restore still returns to the captured original.
+		offsetOwnership.Capture(offset);
+		TEST_REQUIRE_FALSE(offsetOwnership.Update(offset, offsetPose, true, false, true) != CameraOffsetUpdate::kSuccess ||
+			offset != RE::NiPoint3{ 2.0F, -4.0F, 6.0F });
+		offsetOwnership.Restore(offset);
+		TEST_REQUIRE_FALSE(offset != RE::NiPoint3{ 10.0F, 20.0F, 30.0F });
 		offsetOwnership.Capture(offset);
 		offsetOwnership.Update(offset, offsetPose, true, false);
 		offset = { 8.0F, 8.0F, 8.0F };
@@ -308,17 +315,22 @@ namespace SettingsTests
 			loaded.offsetY != settings.offsetY || loaded.offsetZ != settings.offsetZ ||
 			loaded.yaw != settings.yaw || loaded.pitch != settings.pitch || loaded.roll != settings.roll ||
 			loaded.staticOptics != settings.staticOptics || loaded.absoluteZoomLimits != settings.absoluteZoomLimits ||
+			loaded.absoluteOffset != settings.absoluteOffset ||
 			loaded.seeThroughScopes != settings.seeThroughScopes || loaded.rememberZoomLevel != settings.rememberZoomLevel ||
 			loaded.layer != settings.layer ||
 			loaded.priority != settings.priority);
 		const std::string legacyJson =
 			"{\"zoomStep\":0.5,\"minZoomRatio\":1,\"maxZoomRatio\":4,"
-			"\"offsetX\":0,\"offsetY\":0,\"offsetZ\":0,\"yaw\":0,\"pitch\":0,\"roll\":0}";
+			"\"offsetX\":0,\"offsetY\":0,\"offsetZ\":0,\"yaw\":0,\"pitch\":0,\"roll\":0,"
+			"\"absoluteOffset\":false}";
 		std::istringstream legacy(legacyJson);
 		TEST_REQUIRE_FALSE(!ReFinedZoom::ReadSettings(legacy, loaded) || loaded.maxZoomRatio != 4.0F ||
-			!loaded.staticOptics || loaded.absoluteZoomLimits ||
+			!loaded.staticOptics || loaded.absoluteZoomLimits || loaded.absoluteOffset ||
 			!loaded.seeThroughScopes || loaded.rememberZoomLevel || loaded.powerArmorOnly ||
 			loaded.layer != 0 || loaded.priority != 0 || !loaded.weaponRules.empty());
+		// absoluteOffset is required; JSON without it is rejected.
+		std::istringstream missingAbsoluteOffset(legacyJson.substr(0, legacyJson.size() - std::string(",\"absoluteOffset\":false}").size()) + "}");
+		TEST_REQUIRE_FALSE(ReFinedZoom::ReadSettings(missingAbsoluteOffset, loaded));
 		const std::string fields = legacyJson.substr(1);
 		Settings armorSettings;
 		armorSettings.powerArmorOnly = true;

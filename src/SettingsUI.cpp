@@ -322,15 +322,18 @@ namespace ReFinedZoom::PluginUI::Detail
 		static char nameBuffer[65]{};
 		static std::string suggestedName;
 		static int filter = 0;
+		static bool createForWeapon = true;
 
 		std::vector<std::string> profiles;
 		std::vector<std::string> winners;
 		bool weaponAvailable;
+		bool weaponHasZoomData;
 		{
 			std::lock_guard lock{ g_uiMutex };
 			profiles = g_uiProfiles;
 			winners = g_uiWinners;
 			weaponAvailable = g_uiWeaponAvailable;
+			weaponHasZoomData = g_uiWeaponHasZoomData;
 		}
 
 		const auto nextName = NextProfileName(profiles);
@@ -383,8 +386,31 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 		ImGuiMCP::EndDisabled();
 		ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
+		ImGuiMCP::BeginDisabled(!weaponHasZoomData);
+		ImGuiMCP::Checkbox("For current weapon##CreateForWeapon", &createForWeapon);
+		if (ImGuiMCP::IsItemHovered() && !weaponHasZoomData) {
+			ImGuiMCP::BeginTooltip();
+			ImGuiMCP::PushTextWrapPos(420.0F);
+			ImGuiMCP::TextWrapped("Equip a weapon with zoom data to create a weapon-specific profile.");
+			ImGuiMCP::PopTextWrapPos();
+			ImGuiMCP::EndTooltip();
+		}
+		ImGuiMCP::EndDisabled();
 		if (ImGuiMCP::Button("Create new profile")) {
-			QueueCommand(Commands::CreateProfile{ nameBuffer });
+			if (createForWeapon && weaponHasZoomData) {
+				QueueCommand(Commands::CreateWeaponProfile{ nameBuffer });
+			} else {
+				QueueCommand(Commands::CreateProfile{ nameBuffer });
+			}
+		}
+		if (ImGuiMCP::IsItemHovered()) {
+			ImGuiMCP::BeginTooltip();
+			ImGuiMCP::PushTextWrapPos(420.0F);
+			ImGuiMCP::TextWrapped(createForWeapon && weaponHasZoomData ?
+				"Creates a profile for the equipped weapon: weapon rule, absolute offsets from the weapon's camera offset, and activates it once, ignoring layer and priority." :
+				"Creates an empty profile.");
+			ImGuiMCP::PopTextWrapPos();
+			ImGuiMCP::EndTooltip();
 		}
 		ImGuiMCP::SameLine();
 		if (ImGuiMCP::Button("Duplicate current profile")) {
@@ -418,6 +444,11 @@ namespace ReFinedZoom::PluginUI::Detail
 	void __stdcall RenderSettings()
 	{
 		const auto active = SyncUiSettings();
+		bool weaponHasZoomData;
+		{
+			std::lock_guard lock{ g_uiMutex };
+			weaponHasZoomData = g_uiWeaponHasZoomData;
+		}
 		bool changed = false;
 		// A two-column table is used instead of child windows because the menu
 		// framework's host window reports content sizes that break side-by-side
@@ -452,10 +483,36 @@ namespace ReFinedZoom::PluginUI::Detail
 				"Limits are absolute weapon zoom multipliers." :
 				"Zoom ratios are relative to the weapon's original multiplier.");
 			ImGuiMCP::Separator();
+			changed |= ImGuiMCP::Checkbox("Absolute offset", &g_uiSettings.absoluteOffset);
+			if (ImGuiMCP::IsItemHovered()) {
+				ImGuiMCP::BeginTooltip();
+				ImGuiMCP::PushTextWrapPos(420.0F);
+				ImGuiMCP::TextWrapped(g_uiSettings.absoluteOffset ?
+					"Offsets replace the weapon's camera offset while aiming, placing the camera at an absolute position in the weapon's camera space." :
+					"Offsets are added to the weapon's own camera offset while aiming.");
+				ImGuiMCP::PopTextWrapPos();
+				ImGuiMCP::EndTooltip();
+			}
 			changed |= ImGuiMCP::InputFloat("Camera offset X", &g_uiSettings.offsetX, 0.1F, 1.0F, "%.3f");
 			changed |= ImGuiMCP::InputFloat("Camera offset Y", &g_uiSettings.offsetY, 0.1F, 1.0F, "%.3f");
 			changed |= ImGuiMCP::InputFloat("Camera offset Z", &g_uiSettings.offsetZ, 0.1F, 1.0F, "%.3f");
-			ImGuiMCP::TextWrapped("Offsets are added to the weapon's original camera offset while aiming.");
+			if (ImGuiMCP::Button("Use weapon's camera offset")) {
+				QueueCommand(Commands::FillCameraOffset{});
+			}
+			if (ImGuiMCP::IsItemHovered()) {
+				ImGuiMCP::BeginTooltip();
+				ImGuiMCP::PushTextWrapPos(420.0F);
+				ImGuiMCP::TextWrapped("Fill the offset fields with the equipped weapon's own camera offset from its zoom data. Most useful with absolute offset enabled.");
+				ImGuiMCP::PopTextWrapPos();
+				ImGuiMCP::EndTooltip();
+			}
+			ImGuiMCP::TextWrapped(g_uiSettings.absoluteOffset ?
+				"Offsets are absolute positions in the weapon's sighted camera space." :
+				"Offsets are added to the weapon's original camera offset while aiming.");
+			if (g_uiSettings.absoluteOffset && weaponHasZoomData &&
+				g_uiSettings.offsetX == 0.0F && g_uiSettings.offsetY == 0.0F && g_uiSettings.offsetZ == 0.0F) {
+				ImGuiMCP::TextWrapped("Offsets are zero. Use \"Use weapon's camera offset\" to start from this weapon's sighted position.");
+			}
 			ImGuiMCP::Separator();
 			changed |= ImGuiMCP::InputFloat("Yaw", &g_uiSettings.yaw, 0.1F, 10.0F, "%.1f");
 			changed |= ImGuiMCP::InputFloat("Pitch", &g_uiSettings.pitch, 0.1F, 10.0F, "%.1f");

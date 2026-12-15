@@ -26,7 +26,10 @@ namespace ReFinedZoom
 	{
 	public:
 		void Capture(const RE::NiPoint3& a_original);
-		CameraOffsetUpdate Update(RE::NiPoint3& a_offset, const AimPose& a_pose, bool a_aiming, bool a_force);
+		// When a_absolute is true the pose offset replaces the captured original
+		// instead of being added to it.
+		CameraOffsetUpdate Update(RE::NiPoint3& a_offset, const AimPose& a_pose, bool a_aiming, bool a_force,
+			bool a_absolute = false);
 		void Restore(RE::NiPoint3& a_offset) const;
 		bool CanApply(const Settings& a_settings) const;
 		bool Adjusted() const;
@@ -46,7 +49,8 @@ namespace ReFinedZoom
 		bool Matches(const RE::BGSZoomData* a_data) const;
 		void Capture(RE::BGSZoomData* a_data);
 		void Restore(RE::BGSZoomData* a_equipped);
-		void Update(RE::BGSZoomData* a_equipped, const AimPose& a_pose, bool a_aiming, bool a_force = false);
+		void Update(RE::BGSZoomData* a_equipped, const AimPose& a_pose, bool a_aiming, bool a_force = false,
+		bool a_absolute = false);
 		bool CanApply(const Settings& a_settings) const;
 
 	private:

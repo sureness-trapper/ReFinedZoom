@@ -168,6 +168,7 @@ namespace ReFinedZoom::PluginUI
 		std::vector<std::string> g_uiProfiles;
 		std::vector<std::string> g_uiWinners;
 		bool g_uiWeaponAvailable{ false };
+	bool g_uiWeaponHasZoomData{ false };
 		std::string g_uiActiveProfile;
 		std::string g_uiRunningProfile;
 		std::uint64_t g_uiProfileGeneration{ 0 };

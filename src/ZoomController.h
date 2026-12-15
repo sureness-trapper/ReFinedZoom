@@ -3,6 +3,8 @@
 #include "AimPose.h"
 #include "Settings.h"
 
+#include "RE/N/NiPoint3.h"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -128,6 +130,8 @@ namespace ReFinedZoom
 
 	bool InstallInputHandler();
 	bool HandleZoomStep(bool a_zoomOut);
+	// Returns the equipped weapon's unmodified sighted camera offset, if it has zoom data.
+	bool ReadEquippedCameraOffset(RE::NiPoint3& a_offset);
 	bool IsAimPoseActive();
 	bool IsAimPoseExiting();
 	AimPose CurrentAimPose();

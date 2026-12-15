@@ -605,7 +605,7 @@ namespace ReFinedZoom
 				RestoreCameraOffset();
 				return;
 			}
-			g_cameraOffset.Update(equipped, a_pose, g_zoomState.aiming, a_force);
+			g_cameraOffset.Update(equipped, a_pose, g_zoomState.aiming, a_force, GetSettings().absoluteOffset);
 		}
 
 		void AdjustZoom(bool a_zoomOut)
@@ -745,6 +745,21 @@ namespace ReFinedZoom
 	AimPose CurrentAimPose()
 	{
 		return g_poseTransition.Current(AimPoseTime());
+	}
+
+	bool ReadEquippedCameraOffset(RE::NiPoint3& a_offset)
+	{
+		const auto weapon = GetEquippedWeapon();
+		auto* zoomData = weapon.instanceData ? weapon.instanceData->zoomData : nullptr;
+		if (!zoomData) {
+			return false;
+		}
+		const auto& offset = zoomData->zoomData.cameraOffset;
+		if (!std::isfinite(offset.x) || !std::isfinite(offset.y) || !std::isfinite(offset.z)) {
+			return false;
+		}
+		a_offset = offset;
+		return true;
 	}
 
 	void RefreshModelFov()

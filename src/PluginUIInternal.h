@@ -53,6 +53,10 @@ namespace ReFinedZoom::PluginUI::Detail
 			std::uint64_t sourceGeneration;
 		};
 		struct CreateProfile { std::string name; };
+		// Creates a profile seeded for the equipped weapon: weapon rule,
+		// absolute offsets from the weapon's camera offset, and a one-time
+		// forced activation that ignores layer and priority.
+		struct CreateWeaponProfile { std::string name; };
 		struct DuplicateProfile
 		{
 			Settings settings;
@@ -71,13 +75,14 @@ namespace ReFinedZoom::PluginUI::Detail
 			std::uint64_t generation;
 		};
 		struct RefreshFormCatalog {};
+		struct FillCameraOffset {};
 	}
 
 	using Command = std::variant<Commands::Scan, Commands::Select, Commands::Apply,
 		Commands::InsertHelper, Commands::Restore, Commands::UpdateSettings,
 		Commands::LoadProfile, Commands::SaveProfile, Commands::CreateProfile,
 		Commands::DuplicateProfile, Commands::DeleteProfile, Commands::CycleProfile, Commands::AdjustZoom,
-		Commands::RefreshFormCatalog>;
+		Commands::RefreshFormCatalog, Commands::FillCameraOffset, Commands::CreateWeaponProfile>;
 
 	struct UiProfile
 	{
@@ -99,6 +104,8 @@ namespace ReFinedZoom::PluginUI::Detail
 	extern std::vector<std::string> g_uiProfiles;
 	extern std::vector<std::string> g_uiWinners;
 	extern bool g_uiWeaponAvailable;
+	// True when the equipped weapon has zoom data, so its camera offset can be read.
+	extern bool g_uiWeaponHasZoomData;
 	extern std::string g_uiActiveProfile;
 	extern std::string g_uiRunningProfile;
 	extern std::uint64_t g_uiProfileGeneration;

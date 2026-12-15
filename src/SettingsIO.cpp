@@ -171,6 +171,7 @@ namespace ReFinedZoom
 		bool seen[std::size(fields)]{};
 		bool seenStaticOptics = false;
 		bool seenAbsoluteZoomLimits = false;
+		bool seenAbsoluteOffset = false;
 		bool seenSeeThroughScopes = false;
 		bool seenRememberZoomLevel = false;
 		bool seenPowerArmorOnly = false;
@@ -209,6 +210,11 @@ namespace ReFinedZoom
 				} else if (key == "absoluteZoomLimits" && !seenAbsoluteZoomLimits) {
 					seenAbsoluteZoomLimits = true;
 					if (!(a_input >> std::boolalpha >> loaded.absoluteZoomLimits)) {
+						return false;
+					}
+				} else if (key == "absoluteOffset" && !seenAbsoluteOffset) {
+					seenAbsoluteOffset = true;
+					if (!(a_input >> std::boolalpha >> loaded.absoluteOffset)) {
 						return false;
 					}
 				} else if (key == "seeThroughScopes" && !seenSeeThroughScopes) {
@@ -261,6 +267,7 @@ namespace ReFinedZoom
 		}
 		skipSpace();
 		if (!std::all_of(std::begin(seen), std::end(seen), [](bool a_seen) { return a_seen; }) ||
+			!seenAbsoluteOffset ||
 			a_input.peek() != std::char_traits<char>::eof() || !ValidSettings(loaded)) {
 			return false;
 		}
@@ -282,6 +289,7 @@ namespace ReFinedZoom
 		}
 		a_output << "  \"staticOptics\": " << (a_settings.staticOptics ? "true" : "false") << ",\n";
 		a_output << "  \"absoluteZoomLimits\": " << (a_settings.absoluteZoomLimits ? "true" : "false") << ",\n";
+		a_output << "  \"absoluteOffset\": " << (a_settings.absoluteOffset ? "true" : "false") << ",\n";
 		a_output << "  \"seeThroughScopes\": " << (a_settings.seeThroughScopes ? "true" : "false") << ",\n";
 		a_output << "  \"rememberZoomLevel\": " << (a_settings.rememberZoomLevel ? "true" : "false") << ",\n";
 		a_output << "  \"powerArmorOnly\": " << (a_settings.powerArmorOnly ? "true" : "false") << ",\n";

@@ -36,6 +36,9 @@ namespace ReFinedZoom
 		float roll{ 0.0F };
 		bool staticOptics{ true };
 		bool absoluteZoomLimits{ false };
+		// False: the offset is added to the weapon's sighted camera offset.
+		// True: the offset replaces it, placing the camera at an absolute position.
+		bool absoluteOffset{ false };
 		bool seeThroughScopes{ true };
 		bool rememberZoomLevel{ false };
 		bool powerArmorOnly{ false };

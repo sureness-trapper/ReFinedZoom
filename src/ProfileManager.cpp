@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "RuntimeAccess.h"
+#include "WeaponRulesRuntime.h"
+#include "ZoomController.h"
 
 namespace ReFinedZoom::PluginUI::Detail
 {
@@ -167,6 +169,8 @@ namespace ReFinedZoom::PluginUI::Detail
 		g_uiProfiles = std::move(profiles);
 		g_uiWinners = std::move(winnerNames);
 		g_uiWeaponAvailable = g_equippedProfileWeapon.has_value();
+		RE::NiPoint3 cameraOffset{};
+		g_uiWeaponHasZoomData = ReadEquippedCameraOffset(cameraOffset);
 		g_uiActiveProfile = g_editProfile.empty() ? GetActiveProfile() : g_editProfile;
 		g_uiRunningProfile = GetActiveProfile();
 		g_uiProfileGeneration = g_profileGeneration;
@@ -416,6 +420,19 @@ namespace ReFinedZoom::PluginUI::Detail
 		StartZoomRepeat(a_command);
 	}
 
+	void RunCommand(const Commands::FillCameraOffset&)
+	{
+		RE::NiPoint3 offset{};
+		if (!ReadEquippedCameraOffset(offset)) {
+			SetStatus("The equipped weapon has no zoom data to copy a camera offset from.");
+			return;
+		}
+		g_uiSettings.offsetX = offset.x;
+		g_uiSettings.offsetY = offset.y;
+		g_uiSettings.offsetZ = offset.z;
+		SetStatus("Camera offset fields filled from the equipped weapon's zoom data.");
+	}
+
 	void RunCommand(const Commands::RefreshFormCatalog&)
 	{
 		auto catalog = std::make_shared<const std::vector<SearchableProfileForm>>(ReadProfileFormCatalog());
@@ -462,6 +479,42 @@ namespace ReFinedZoom::PluginUI::Detail
 		if (CheckNewProfileName(a_command.name)) {
 			CreateNamedProfile(a_command.name, Settings{});
 		}
+	}
+
+	void RunCommand(const Commands::CreateWeaponProfile& a_command)
+	{
+		if (!CheckNewProfileName(a_command.name)) {
+			return;
+		}
+		const auto weapon = ReadEquippedProfileWeapon();
+		RE::NiPoint3 cameraOffset{};
+		if (!weapon || !ReadEquippedCameraOffset(cameraOffset)) {
+			// Fall back to a plain profile when no weapon with zoom data is equipped.
+			CreateNamedProfile(a_command.name, Settings{});
+			return;
+		}
+		Settings seeded;
+		seeded.absoluteOffset = true;
+		seeded.offsetX = cameraOffset.x;
+		seeded.offsetY = cameraOffset.y;
+		seeded.offsetZ = cameraOffset.z;
+		seeded.weaponRules = { { weapon->weapon, {}, {} } };
+		if (!ValidSettings(seeded)) {
+			SetStatus("Seeded settings are invalid for the current weapon; profile was not created.");
+			return;
+		}
+		if (!CreateProfile(a_command.name, seeded)) {
+			SetStatus("Could not create profile '" + a_command.name + "'. Use a unique name and check the log.");
+			return;
+		}
+		// Force-activate once, ignoring layer and priority.
+		if (!ActivateLoadedProfile(a_command.name, seeded)) {
+			SetStatus("Profile was created, but could not be activated. Check the log.");
+			PublishProfiles();
+			return;
+		}
+		SetStatus("Created profile '" + a_command.name + "' for the equipped weapon and activated it.");
+		PublishProfiles();
 	}
 
 	void RunCommand(const Commands::DuplicateProfile& a_command)

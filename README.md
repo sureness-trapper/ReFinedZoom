@@ -18,7 +18,14 @@ and may immediately clamp the current zoom. Equal minimum and maximum values
 lock the zoom at that value. The mode is saved per profile. The JSON
 fields remain named `minZoomRatio` and `maxZoomRatio` in both modes.
 Offsets default to zero and are restored on aim end when still owned by the
-plugin. On aim-in and aim-out, offsets and model rotation transition between
+plugin. Enable **Absolute offset** to use the offsets as absolute positions in
+the weapon's sighted camera space instead of adding them to the weapon's own
+camera offset; **Use weapon's camera offset** fills the offset fields with the
+equipped weapon's camera offset from its zoom data, which is a useful starting
+point for absolute mode. While absolute offset is enabled, all offsets are
+zero, and the equipped weapon has zoom data, the settings show a hint pointing
+at that button. The `absoluteOffset` JSON field is required. On
+aim-in and aim-out, offsets and model rotation transition between
 zero and their configured values over the weapon's sighted transition time.
 While aiming, switching profiles transitions from the current values to the new
 profile's values over the same time. If that time is unavailable, invalid or
@@ -82,6 +89,11 @@ be filtered to active or inactive profiles; choosing an active profile activates
 choosing another opens it for editing without activating it. **Create new profile** and **Duplicate
 current profile** create a profile without overwriting existing profiles and
 open it for editing. If no profile is active, the new profile is activated.
+With **For current weapon** checked (enabled only while a weapon with zoom data
+is equipped), creating instead seeds a weapon-specific profile: a rule for the
+equipped weapon, absolute offsets filled from the weapon's camera offset, and a
+one-time forced activation that ignores layer and priority. With the option
+unavailable or unchecked, creation makes a plain empty profile.
 Matching is triggered by equipment, inventory and player furniture events and
 when the weapon workbench closes, rather than by a periodic weapon check.
 The active profile is not saved; it is chosen by matching on load. The global debug

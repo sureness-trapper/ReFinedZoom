@@ -14,7 +14,7 @@ namespace ReFinedZoom
 	}
 
 	CameraOffsetUpdate CameraOffsetOwnership::Update(
-		RE::NiPoint3& a_offset, const AimPose& a_pose, bool a_aiming, bool a_force)
+		RE::NiPoint3& a_offset, const AimPose& a_pose, bool a_aiming, bool a_force, bool a_absolute)
 	{
 		if (!a_force && hasPose && a_pose.offsetX == lastPose.offsetX &&
 			a_pose.offsetY == lastPose.offsetY && a_pose.offsetZ == lastPose.offsetZ) {
@@ -26,10 +26,12 @@ namespace ReFinedZoom
 			}
 			original = a_offset;
 		}
+		// Absolute mode places the camera at the configured position instead of
+		// shifting the weapon's own sighted camera offset.
 		const RE::NiPoint3 next{
-			original.x + a_pose.offsetX,
-			original.y + a_pose.offsetY,
-			original.z + a_pose.offsetZ
+			a_absolute ? a_pose.offsetX : original.x + a_pose.offsetX,
+			a_absolute ? a_pose.offsetY : original.y + a_pose.offsetY,
+			a_absolute ? a_pose.offsetZ : original.z + a_pose.offsetZ
 		};
 		if (!std::isfinite(next.x) || !std::isfinite(next.y) || !std::isfinite(next.z)) {
 			return CameraOffsetUpdate::kOverflow;
@@ -92,7 +94,8 @@ namespace ReFinedZoom
 		*this = {};
 	}
 
-	void CameraOffset::Update(RE::BGSZoomData* a_equipped, const AimPose& a_pose, bool a_aiming, bool a_force)
+	void CameraOffset::Update(RE::BGSZoomData* a_equipped, const AimPose& a_pose, bool a_aiming, bool a_force,
+		bool a_absolute)
 	{
 		if (!zoomData) {
 			return;
@@ -101,7 +104,7 @@ namespace ReFinedZoom
 			Restore(a_equipped);
 			return;
 		}
-		switch (ownership.Update(zoomData->zoomData.cameraOffset, a_pose, a_aiming, a_force)) {
+		switch (ownership.Update(zoomData->zoomData.cameraOffset, a_pose, a_aiming, a_force, a_absolute)) {
 		case CameraOffsetUpdate::kSuccess:
 			break;
 		case CameraOffsetUpdate::kOwnershipLost:
