@@ -729,6 +729,9 @@ namespace ReFinedZoom
 
 	bool HandleZoomStep(bool a_zoomOut)
 	{
+		if (GetActiveProfile().empty()) {
+			return false;
+		}
 		UpdateAiming();
 		if (!g_zoomState.zooming) {
 			return false;
