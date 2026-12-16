@@ -1,0 +1,110 @@
+# AGENTS.md
+
+Guidance for AI coding agents working on this repository.
+
+## Project overview
+
+**ReFined Zoom** is a Fallout 4 F4SE plugin (C++20) providing scroll zoom,
+camera positioning, and See Through Scopes (STS) integration, organized around
+JSON "profiles" that are matched to the equipped weapon via rules (weapon,
+attachments, keywords, power armor, layer/priority).
+
+Key source layout:
+
+- `src/main.cpp` — plugin entry points, `F4SEPlugin_Version` compatibility data
+- `src/ZoomController.cpp/.h` — game-thread zoom/pose/STS logic, input hooks
+- `src/ProfileManager.cpp` — profile matching, activation, UI command processing
+- `src/Settings.cpp`, `src/SettingsIO.cpp`, `src/Settings.h` — profile state,
+  JSON read/write, validation
+- `src/SettingsUI.cpp` — render-thread ImGui UI (profiles tab, rules, settings)
+- `src/PluginUI.cpp`, `src/PluginUIInternal.h` — UI state shared across threads,
+  command queue, framework window registration
+- `src/CameraOffset.cpp/.h` — sighted camera offset manipulation
+- `src/third_party/F4SEMenuFramework.h` — wrapper over the F4SEMenuFramework DLL
+- `tests/` — standalone unit tests (`settings_tests` target)
+- `.deps/commonlibf4` — RE/F4SE runtime library (REL, RTTI-based singletons)
+
+## Build, test, deploy
+
+Builds use xmake with session-local cache dirs (adjust the session path):
+
+```powershell
+$f='C:\Users\Ken\.copilot\session-state\<session-id>\files'
+$env:XMAKE_GLOBALDIR="$f\xmake-global"; $env:XMAKE_PKG_CACHEDIR="$f\xmake-packages"
+& "$f\xmake.exe" build -y refined_zoom settings_tests
+```
+
+Run tests (filter output):
+
+```powershell
+& 'build\windows\x64\releasedbg\settings_tests.exe' 2>&1 | Select-String 'check failed|PASSED|FAILED'
+```
+
+Deploy to the game (requires the game to be closed):
+
+```powershell
+Copy-Item 'build\windows\x64\releasedbg\refined_zoom.dll' `
+  'c:\games\steam\steamapps\common\Fallout 4\Data\F4SE\plugins\refined_zoom.dll' -Force
+```
+
+There are five test suites: aim pose/camera offset, profile matching/zoom
+memory, settings validation/JSON, runtime helper behavior, and profile
+persistence/debug logging. All must pass before committing.
+
+## Threading model
+
+- **Game thread:** `ZoomController::PerFrameUpdate()` drives zoom/pose/STS and
+  calls `PluginUI::ProcessPending()` to drain queued UI commands.
+- **Render thread:** F4SEMenuFramework calls `RenderSettingsWindow` each frame
+  while the window is open.
+- Shared state crosses the boundary through `g_uiMutex`-protected snapshots
+  (`g_uiProfiles`, `g_uiSettings`, `g_uiWeaponHasZoomData`, ...) and a command
+  queue (`QueueCommand` / `ProcessPendingCommands`). Never touch game-thread
+  state directly from render code; queue a command instead.
+
+## F4SEMenuFramework gotchas
+
+- The framework **stops calling a window's render function while it is closed**.
+  `Begin()` therefore never reports false, and open/close transitions cannot be
+  detected inside render code via state resets. Use `ImGuiMCP::IsWindowAppearing()`
+  for "first frame after open" logic (this is how the "For current weapon"
+  checkbox auto-evaluates).
+- The plugin window is toggled by writing `g_settingsWindow->IsOpen` directly
+  (F6 hotkey, buttons), which bypasses `WindowManager::Open()/Close()`, so the
+  framework's `kOpenMenu`/`kCloseMenu` events never fire for it.
+- `logger::debug` output only appears when the in-UI "Debug logging" checkbox is
+  on. Use `logger::info` for diagnostics that must always appear in
+  `Documents\My Games\Fallout4\F4SE\refined_zoom.log`.
+
+## C++ / codebase lessons
+
+- Use `form->As<T>()` rather than casting a polymorphic base through `void*`.
+- Profile names become JSON filenames under `Data\F4SE\Plugins\refined_zoom\`.
+  `ValidProfileName` (Settings.h) restricts characters accordingly; keep it in
+  sync with anything that generates names (e.g. `NextProfileNameFor`).
+- Invalid profile files are skipped with a log message, not fatal — preserve
+  this resilience when touching cache loading.
+- When no profile matches, `PerFrameUpdate` returns early (compatibility mode):
+  the mod must not modify camera/FOV/STS behavior without an active profile.
+- `seeThroughScopes: true` means the mod ALLOWS STS (default, non-interfering);
+  `false` actively blocks it. Don't invert this.
+- Weapon rules with an empty weapon match any weapon; missing ESPs simply fail
+  to match (silent, by design).
+
+## ImGuiMCP wrapper quirks
+
+- `GetContentRegionAvail(ImVec2*)` takes a pointer only.
+- `PushTextWrapPos` is ignored for `BulletText` inside tree nodes.
+- Zero-size child windows don't work inside `BeginPopupModal`.
+- `BeginPopupModal` works fine.
+
+## Conventions
+
+- Commits include the trailer:
+  `Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>`
+- Keep changes surgical; run the full `settings_tests` suite before committing.
+- Update `README.md` when user-facing behavior changes.
+- Version compatibility is declared in `src/main.cpp`
+  (`kLegacyRuntime`/`kCurrentRuntime` in `F4SEPlugin_Version`). The mod uses no
+  Address Library IDs, so adding runtimes is feasible but should be verified in
+  game one at a time.

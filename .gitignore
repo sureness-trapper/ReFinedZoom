@@ -3,3 +3,4 @@
 /.xmake/
 /.vs/
 *.pdb
+/.kilo/
