@@ -347,7 +347,7 @@ namespace ReFinedZoom::PluginUI::Detail
 			createForWeapon = weaponHasZoomData;
 		}
 
-		const auto nextName = NextProfileName(profiles);
+		const auto nextName = NextProfileNameFor(a_active.name, profiles);
 		if (suggestedName.empty() || (nameBuffer == suggestedName && nextName != suggestedName)) {
 			std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", nextName.c_str());
 			suggestedName = nextName;
@@ -396,10 +396,34 @@ namespace ReFinedZoom::PluginUI::Detail
 			}
 		}
 		ImGuiMCP::EndDisabled();
+		ImGuiMCP::SameLine();
+		if (ImGuiMCP::Button("Save as")) {
+			if (!a_active.name.empty()) {
+				if (ValidSettings(g_uiSettings)) {
+					QueueCommand(Commands::DuplicateProfile{ g_uiSettings, nameBuffer, a_active.name, a_active.generation });
+				} else {
+					SetStatus("Invalid settings; profile was not saved.");
+				}
+			} else if (ValidSettings(g_uiSettings)) {
+				// No profile selected: fall back to a plain create.
+				QueueCommand(Commands::CreateProfile{ nameBuffer });
+			} else {
+				SetStatus("Invalid settings; profile was not saved.");
+			}
+		}
+		if (ImGuiMCP::IsItemHovered()) {
+			ImGuiMCP::BeginTooltip();
+			ImGuiMCP::PushTextWrapPos(420.0F);
+			ImGuiMCP::TextWrapped("Saves the current settings as a new profile named below.");
+			ImGuiMCP::PopTextWrapPos();
+			ImGuiMCP::EndTooltip();
+		}
 		ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
+		ImGuiMCP::SameLine();
 		ImGuiMCP::BeginDisabled(!weaponHasZoomData);
 		ImGuiMCP::Checkbox("For current weapon##CreateForWeapon", &createForWeapon);
 		ImGuiMCP::EndDisabled();
+		ImGuiMCP::SameLine();
 		if (ImGuiMCP::Button("Create new profile")) {
 			if (createForWeapon && weaponHasZoomData) {
 				QueueCommand(Commands::CreateWeaponProfile{ nameBuffer });
@@ -415,14 +439,6 @@ namespace ReFinedZoom::PluginUI::Detail
 				"Creates an empty profile.");
 			ImGuiMCP::PopTextWrapPos();
 			ImGuiMCP::EndTooltip();
-		}
-		ImGuiMCP::SameLine();
-		if (ImGuiMCP::Button("Duplicate current profile")) {
-			if (ValidSettings(g_uiSettings)) {
-				QueueCommand(Commands::DuplicateProfile{ g_uiSettings, nameBuffer, a_active.name, a_active.generation });
-			} else {
-				SetStatus("Invalid settings; profile was not duplicated.");
-			}
 		}
 		if (a_active.name.empty()) {
 			ImGuiMCP::TextWrapped("No profile selected; changes are temporary.");

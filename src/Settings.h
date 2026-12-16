@@ -132,6 +132,32 @@ namespace ReFinedZoom
 		}
 	}
 
+	// Derives a new profile name from an existing one: keeps the base name and
+	// finds the first free trailing number ("Profile 3" -> "Profile 4",
+	// "Sniper" -> "Sniper 2"). Falls back to NextProfileName when the base is
+	// empty.
+	inline std::string NextProfileNameFor(const std::string& a_base, const std::vector<std::string>& a_profiles)
+	{
+		if (a_base.empty()) {
+			return NextProfileName(a_profiles);
+		}
+		std::size_t end = a_base.size();
+		std::size_t start = end;
+		while (start > 0 && std::isdigit(static_cast<unsigned char>(a_base[start - 1]))) {
+			--start;
+		}
+		const bool hasNumber = start < end;
+		const std::string prefix = hasNumber ? a_base.substr(0, start - 1) : a_base;
+		std::size_t number = hasNumber ? static_cast<std::size_t>(std::stoul(a_base.substr(start))) + 1 : 2;
+		for (;; ++number) {
+			const auto name = prefix + std::to_string(number);
+			if (std::none_of(a_profiles.begin(), a_profiles.end(),
+					[&](const auto& profile) { return SameProfileName(profile, name); })) {
+				return name;
+			}
+		}
+	}
+
 	const Settings& GetSettings();
 	const std::string& GetActiveProfile();
 	void LoadSettings();

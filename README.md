@@ -86,9 +86,13 @@ is retained if it has a winner; otherwise the lowest matching layer is chosen.
 If nothing matches, the active profile is cleared and unsaved built-in defaults
 are restored; saved profiles are not changed. The profile list can
 be filtered to active or inactive profiles; choosing an active profile activates it, while
-choosing another opens it for editing without activating it. **Create new profile** and **Duplicate
-current profile** create a profile without overwriting existing profiles and
-open it for editing. If no profile is active, the new profile is activated.
+choosing another opens it for editing without activating it. **Create new profile** and **Save as**
+create a profile without overwriting existing profiles and
+open it for editing. **Save as** copies the current profile's settings into the
+new profile; with no profile selected it falls back to a plain create. The
+suggested name is derived from the selected profile's name with the first free
+trailing number ("Profile 3" becomes "Profile 4", "Sniper" becomes "Sniper 2").
+If no profile is active, the new profile is activated.
 With **For current weapon** checked (enabled only while a weapon with zoom data
 is equipped), creating instead seeds a weapon-specific profile: a rule for the
 equipped weapon, absolute offsets filled from the weapon's camera offset, and a
