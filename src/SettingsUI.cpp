@@ -321,6 +321,7 @@ namespace ReFinedZoom::PluginUI::Detail
 	{
 		static char nameBuffer[65]{};
 		static std::string suggestedName;
+		static std::string lastActiveName;
 		static int filter = 0;
 		static bool createForWeapon = true;
 		static bool weaponHasZoomData = false;
@@ -348,9 +349,11 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 
 		const auto nextName = NextProfileNameFor(a_active.name, profiles);
-		if (suggestedName.empty() || (nameBuffer == suggestedName && nextName != suggestedName)) {
+		if (suggestedName.empty() || a_active.name != lastActiveName ||
+			(nameBuffer == suggestedName && nextName != suggestedName)) {
 			std::snprintf(nameBuffer, sizeof(nameBuffer), "%s", nextName.c_str());
 			suggestedName = nextName;
+			lastActiveName = a_active.name;
 		}
 
 		if (!weaponAvailable) {

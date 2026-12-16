@@ -108,12 +108,18 @@ namespace ReFinedZoom
 	// Profile names become file names, so they are limited to plain ASCII characters.
 	inline bool ValidProfileName(const std::string& a_name)
 	{
-		if (a_name.empty() || a_name.size() > 64 || a_name.front() == ' ' || a_name.back() == ' ') {
+		if (a_name.empty() || a_name.size() > 64 || a_name.front() == ' ' || a_name.back() == ' ' ||
+			a_name.back() == '.') {
 			return false;
 		}
+		// Names become JSON filenames, so path separators, Windows-reserved
+		// characters and control characters stay rejected; common punctuation
+		// is allowed.
+		static const std::string kAllowedPunctuation = " -_()[]{}.,!#%&'+,;=@^~$";
 		for (const char c : a_name) {
 			const bool allowed = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
-				(c >= '0' && c <= '9') || c == ' ' || c == '_' || c == '-';
+				(c >= '0' && c <= '9') ||
+				kAllowedPunctuation.find(c) != std::string::npos;
 			if (!allowed) {
 				return false;
 			}
@@ -132,25 +138,25 @@ namespace ReFinedZoom
 		}
 	}
 
-	// Derives a new profile name from an existing one: keeps the base name and
-	// finds the first free trailing number ("Profile 3" -> "Profile 4",
-	// "Sniper" -> "Sniper 2"). Falls back to NextProfileName when the base is
-	// empty.
+	// Derives a new profile name from an existing one: strips any trailing
+	// " (N)" suffix to get the base name, then appends the first free
+	// " (N)" ("Default" -> "Default (2)", "Default (2)" -> "Default (3)").
+	// Falls back to NextProfileName when the base is empty.
 	inline std::string NextProfileNameFor(const std::string& a_base, const std::vector<std::string>& a_profiles)
 	{
 		if (a_base.empty()) {
 			return NextProfileName(a_profiles);
 		}
-		std::size_t end = a_base.size();
-		std::size_t start = end;
-		while (start > 0 && std::isdigit(static_cast<unsigned char>(a_base[start - 1]))) {
-			--start;
+		std::string base = a_base;
+		const auto open = base.rfind(" (");
+		if (open != std::string::npos && open + 3 < base.size() && base.back() == ')' &&
+			std::all_of(base.begin() + open + 3, base.end() - 1, [](char c) {
+				return c >= '0' && c <= '9';
+			})) {
+			base = base.substr(0, open);
 		}
-		const bool hasNumber = start < end;
-		const std::string prefix = hasNumber ? a_base.substr(0, start - 1) : a_base;
-		std::size_t number = hasNumber ? static_cast<std::size_t>(std::stoul(a_base.substr(start))) + 1 : 2;
-		for (;; ++number) {
-			const auto name = prefix + std::to_string(number);
+		for (std::size_t number = 2;; ++number) {
+			const auto name = base + " (" + std::to_string(number) + ")";
 			if (std::none_of(a_profiles.begin(), a_profiles.end(),
 					[&](const auto& profile) { return SameProfileName(profile, name); })) {
 				return name;

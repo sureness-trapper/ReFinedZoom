@@ -444,7 +444,7 @@ namespace ReFinedZoom
 			}
 
 			zoomData->zoomData.fovMult = g_zoomState.currentMultiplier;
-			logger::info(
+			logger::debug(
 				"Scroll zoom active: multiplier {:.4f} (range {:.4f}..{:.4f})",
 				g_zoomState.currentMultiplier,
 				g_zoomState.minimumMultiplier,

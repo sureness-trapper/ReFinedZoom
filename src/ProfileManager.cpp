@@ -449,7 +449,7 @@ namespace ReFinedZoom::PluginUI::Detail
 		if (ValidProfileName(a_name)) {
 			return true;
 		}
-		SetStatus("Profile names may use letters, digits, spaces, '-' and '_' (up to 64 characters).");
+		SetStatus("Profile names may use letters, digits, spaces and common punctuation (up to 64 characters).");
 		return false;
 	}
 
