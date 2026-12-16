@@ -419,7 +419,6 @@ namespace ReFinedZoom::PluginUI::Detail
 			ImGuiMCP::EndTooltip();
 		}
 		ImGuiMCP::InputText("Name##ProfileName", nameBuffer, sizeof(nameBuffer), 0, nullptr, nullptr);
-		ImGuiMCP::SameLine();
 		ImGuiMCP::BeginDisabled(!weaponHasZoomData);
 		ImGuiMCP::Checkbox("For current weapon##CreateForWeapon", &createForWeapon);
 		ImGuiMCP::EndDisabled();
