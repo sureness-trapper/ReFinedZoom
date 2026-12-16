@@ -98,6 +98,7 @@ namespace ReFinedZoom::PluginUI::Detail
 	extern bool g_uiTestActive;
 	extern std::string g_uiStatus;
 	extern std::vector<Command> g_commands;
+	extern std::atomic<bool> g_hasPendingCommands;
 	extern Settings g_uiSettings;
 	extern Settings g_pendingUiSettings;
 	extern bool g_hasPendingUiSettings;

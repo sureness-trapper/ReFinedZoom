@@ -592,6 +592,9 @@ namespace ReFinedZoom::PluginUI::Detail
 
 	void ProcessPendingCommands()
 	{
+		if (!g_hasPendingCommands.exchange(false)) {
+			return;
+		}
 		std::vector<Command> commands;
 		{
 			std::lock_guard lock{ g_uiMutex };

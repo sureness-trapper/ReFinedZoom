@@ -1,5 +1,6 @@
 #include "PluginUIInternal.h"
 
+#include <algorithm>
 #include <array>
 #include <Windows.h>
 #include <Xinput.h>
@@ -162,6 +163,7 @@ namespace ReFinedZoom::PluginUI
 		bool g_uiTestActive{ false };
 		std::string g_uiStatus;
 		std::vector<Command> g_commands;
+		std::atomic<bool> g_hasPendingCommands{ false };
 		Settings g_uiSettings;
 		Settings g_pendingUiSettings;
 		bool g_hasPendingUiSettings{ false };
@@ -206,6 +208,7 @@ namespace ReFinedZoom::PluginUI
 				std::lock_guard lock{ g_uiMutex };
 				g_commands.push_back(a_command);
 			}
+			g_hasPendingCommands.store(true);
 			ScheduleGameTask();
 		}
 
@@ -301,6 +304,10 @@ namespace ReFinedZoom::PluginUI
 	{
 		const auto generation = g_zoomRepeatGeneration.load();
 		SynchronizeZoomRepeats(generation);
+		if (!std::any_of(g_zoomRepeats.begin(), g_zoomRepeats.end(),
+				[](const auto& a_state) { return a_state.repeat.Active(); })) {
+			return;
+		}
 		if (!ZoomHotkeysAllowed()) {
 			for (auto& state : g_zoomRepeats) {
 				state.repeat.Stop();
@@ -332,6 +339,7 @@ namespace ReFinedZoom::PluginUI
 		{
 			std::lock_guard lock{ g_uiMutex };
 			g_commands.clear();
+			g_hasPendingCommands.store(false);
 		}
 		RestoreTest();
 		UpdateHelperRotation(false, {});
