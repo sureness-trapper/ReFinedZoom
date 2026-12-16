@@ -261,7 +261,7 @@ namespace ReFinedZoom
 		if (!winners.empty() && LoadProfile(winners.front().name, loaded)) {
 			g_state.activeProfile = winners.front().name;
 			g_state.settings = loaded;
-			logger::info("Loaded profile '{}'", g_state.activeProfile);
+			logger::debug("Loaded profile '{}'", g_state.activeProfile);
 		}
 	}
 
