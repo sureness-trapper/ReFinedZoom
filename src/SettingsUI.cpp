@@ -1,4 +1,5 @@
 #include "PluginUIInternal.h"
+#include "Version.h"
 
 #include <algorithm>
 #include <cctype>
@@ -559,6 +560,7 @@ namespace ReFinedZoom::PluginUI::Detail
 
 			ImGuiMCP::EndTable();
 		}
+		ImGuiMCP::TextDisabled("ReFined Zoom v%s", REFINED_ZOOM_VERSION);
 		if (changed && ValidSettings(g_uiSettings)) {
 			QueueCommand(Commands::UpdateSettings{ g_uiSettings, active.name, active.generation });
 		}

@@ -1,6 +1,7 @@
 #include "ZoomController.h"
 #include "PluginUI.h"
 #include "Settings.h"
+#include "Version.h"
 
 #include <atomic>
 
@@ -163,6 +164,6 @@ extern "C" DLLEXPORT bool F4SEAPI F4SEPlugin_Load(const F4SE::LoadInterface* a_f
 		return false;
 	}
 
-	logger::info("ReFined Zoom: F4SE Load succeeded");
+	logger::info("ReFined Zoom v{}: F4SE Load succeeded", REFINED_ZOOM_VERSION);
 	return true;
 }
