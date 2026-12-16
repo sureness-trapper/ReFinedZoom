@@ -1,6 +1,6 @@
 set_xmakever("3.0.0")
 set_project("refined_zoom")
-local version = "0.1.0"
+local version = "3.0.0"
 set_version(version)
 set_languages("c++23")
 set_encodings("utf-8")
