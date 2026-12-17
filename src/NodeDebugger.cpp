@@ -315,7 +315,8 @@ namespace ReFinedZoom::PluginUI::Detail
 		ImGuiMCP::Text("%s", testActive ? "Test rotation active" : "No test rotation");
 
 		ImGuiMCP::Separator();
-		const RotationAngles angles{ g_uiSettings.yaw, g_uiSettings.roll, g_uiSettings.pitch };
+		const RotationAngles angles = AimPoseAngles(
+			AimPose{ 0.0F, 0.0F, 0.0F, g_uiSettings.pitch, g_uiSettings.yaw, g_uiSettings.roll });
 		ImGuiMCP::Text("Uses the angles from Settings.");
 		if (ImGuiMCP::Button("Apply To Selected")) {
 			QueueCommand(Commands::Apply{ angles });

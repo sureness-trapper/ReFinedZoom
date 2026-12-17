@@ -98,6 +98,10 @@ committing.
   (src/Rotation.cpp) writes `Kᵀ·R·K·B` (K = rootWorldᵀ·boneWorld, both from
   `GetWorldRotate()`) to the `RefinedZoom_ChestHelper` node inserted above the
   configured bone, so root-frame aim angles land camera-aligned on the weapon.
+  Profile pitch/yaw/roll drive the helper's X/Z/Y axes respectively in the
+  root frame; the only AimPose→RotationAngles conversion is `AimPoseAngles`
+  (src/PluginUIInternal.h), shared by the live rotation path and the
+  NodeDebugger test path — route new conversions through it.
   The world-space delta `rootWorld·R·rootWorldᵀ` is independent of bone
   animation. Both the per-frame cadence and the live reads are required: the
   aim pose eases in over time (a one-time write freezes a mid-transition

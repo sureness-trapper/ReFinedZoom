@@ -14,7 +14,7 @@ Profile files are individual JSON documents stored in
 | `minZoomRatio` | number | Lower zoom bound; must be finite and > 0 |
 | `maxZoomRatio` | number | Upper zoom bound; must be finite and >= `minZoomRatio` |
 | `offsetX`, `offsetY`, `offsetZ` | number | Camera offsets; must be finite |
-| `yaw`, `pitch`, `roll` | number | Rotation in degrees in the player root frame (camera-aligned while aiming); finite, -180 to 180 |
+| `yaw`, `pitch`, `roll` | number | Rotation in degrees in the player root frame (camera-aligned while aiming); pitch/yaw/roll drive the root frame's X/Z/Y axes respectively; finite, -180 to 180 |
 | `absoluteOffset` | bool | `true`: offsets are absolute positions in the weapon's sighted camera space; `false`: offsets are added to the weapon's own camera offset |
 
 ### Optional fields

@@ -266,13 +266,13 @@ namespace ReFinedZoom::PluginUI::Detail
 		if (!g_rotationNode) {
 			return;
 		}
-		const RotationAngles angles{ a_pose.yaw, a_pose.roll, a_pose.pitch };
+		const RotationAngles angles = AimPoseAngles(a_pose);
 		const bool overwritten = g_rotationActive &&
 			!SameRotation(g_rotationNode->local.rotate, g_rotationLastWritten);
 		if (!g_rotationActive || overwritten) {
 			g_rotationBaseline = g_rotationNode->local.rotate;
 		}
-		// The settings' yaw/roll/pitch drive the node's X/Y/Z axes respectively,
+		// The settings' pitch/roll/yaw drive the node's X/Y/Z axes respectively,
 		// in the root frame, conjugated into the parent bone's frame each frame.
 		auto* parent = g_rotationNode->parent;
 		const RE::NiMatrix3 rootWorld = root->GetWorldRotate();

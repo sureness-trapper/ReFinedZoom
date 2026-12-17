@@ -118,6 +118,14 @@ namespace ReFinedZoom::PluginUI::Detail
 	inline constexpr const char* kZoomOutGamepadHotkeyId = "RefinedZoom.ZoomOut.Gamepad";
 	inline constexpr const char* kChestHelperName = "RefinedZoom_ChestHelper";
 
+	// Profile pitch/yaw/roll drive the helper node's X/Y/Z axes in the root
+	// frame; keep every AimPose -> RotationAngles conversion here so the live
+	// rotation path and the NodeDebugger test path cannot drift apart.
+	inline RotationAngles AimPoseAngles(const AimPose& a_pose)
+	{
+		return RotationAngles{ a_pose.pitch, a_pose.roll, a_pose.yaw };
+	}
+
 	RE::NiNode* GetOrInsertChestHelper(RE::NiAVObject* a_root, RE::NiAVObject* a_target, const RE::BSFixedString& a_targetName);
 	void RestoreRotation();
 	void SuspendRotationForTest(RE::NiAVObject* a_node);
