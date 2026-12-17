@@ -95,6 +95,12 @@ persistence/debug logging. All must pass before committing.
   The bind is retried automatically on the next weapon refresh (`ProcessWeaponEvents`).
 - When no profile matches, `PerFrameUpdate` returns early (compatibility mode):
   the mod must not modify camera/FOV/STS behavior without an active profile.
+  `HandleZoomStep` (src/ZoomController.cpp) repeats that guard, because zoom-step
+  inputs bypass `PerFrameUpdate`: the wheel handler (`WheelInputHandler`,
+  registered with MenuControls) calls it synchronously on input events, and UI
+  key presses arrive via the command queue drained in `ProcessPending` before
+  the early return. Route any new zoom-step input through `HandleZoomStep` so
+  it stays gated.
 - `seeThroughScopes: true` means the mod ALLOWS STS (default, non-interfering);
   `false` actively blocks it. Don't invert this.
 - Weapon rules with an empty weapon match any weapon; missing ESPs simply fail
