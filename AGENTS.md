@@ -61,6 +61,11 @@ persistence/debug logging. All must pass before committing.
   (`g_uiProfiles`, `g_uiSettings`, `g_uiWeaponHasZoomData`, ...) and a command
   queue (`QueueCommand` / `ProcessPendingCommands`). Never touch game-thread
   state directly from render code; queue a command instead.
+- The command queue is gated by the `g_hasPendingCommands` atomic so the game
+  thread never locks `g_uiMutex` on frames with nothing queued. Route new
+  command producers through `QueueCommand` (it sets the flag and schedules an
+  F4SE task that drains the queue); pushing to `g_commands` directly will stall
+  until the next unrelated command.
 
 ## F4SEMenuFramework gotchas
 
@@ -90,6 +95,11 @@ persistence/debug logging. All must pass before committing.
   `false` actively blocks it. Don't invert this.
 - Weapon rules with an empty weapon match any weapon; missing ESPs simply fail
   to match (silent, by design).
+- `ZoomUpdateHandler::PerFrameUpdate` runs on the game thread every frame; keep
+  its idle path to cheap flag checks. Queries like `GetForegroundWindow()` or
+  `F4SEMenuFramework::IsAnyBlockingWindowOpened()` are not free — guard them
+  behind the state that actually needs them (e.g. `UpdateZoomRepeats` checks
+  for an active repeat first).
 
 ## ImGuiMCP wrapper quirks
 
