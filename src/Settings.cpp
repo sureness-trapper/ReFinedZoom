@@ -28,6 +28,9 @@ namespace ReFinedZoom
 			std::vector<CachedProfile> profiles;
 			bool cacheReady{ false };
 			std::atomic<bool> debugLogging{ false };
+			// Game-thread owned like the profile settings; debugMutex guards the
+			// read/write pair against SetDebugLogging running on the render thread.
+			std::string rotationBone{ kDefaultRotationBone };
 			std::mutex debugMutex;
 		};
 		ProfileState g_state;
@@ -125,14 +128,14 @@ namespace ReFinedZoom
 			return directory.empty() ? directory : directory / L"refined_zoom.json";
 		}
 
-		bool WriteGlobalSettings(bool a_debug)
+		bool WriteGlobalSettings(const GlobalConfig& a_config)
 		{
 			return WriteFile(GlobalSettingsPath(), [&](std::ostream& output) {
-				WriteDebugLogging(output, a_debug);
+				WriteGlobalConfig(output, a_config);
 			});
 		}
 
-		bool ReadGlobalSettings(bool& a_debug)
+		bool ReadGlobalSettings(GlobalConfig& a_config)
 		{
 			const auto path = GlobalSettingsPath();
 			if (path.empty()) {
@@ -145,11 +148,11 @@ namespace ReFinedZoom
 				return false;
 			}
 			if (!exists) {
-				a_debug = false;
-				return WriteGlobalSettings(a_debug);
+				a_config = GlobalConfig{};
+				return WriteGlobalSettings(a_config);
 			}
 			std::ifstream input(path);
-			if (!ReadDebugLogging(input, a_debug)) {
+			if (!ReadGlobalConfig(input, a_config)) {
 				logger::error("Invalid or unreadable global settings '{}'; settings were not changed", path.string());
 				return false;
 			}
@@ -236,14 +239,15 @@ namespace ReFinedZoom
 	{
 		{
 			std::lock_guard lock{ g_state.debugMutex };
-			bool debugLogging = false;
-			if (!ReadGlobalSettings(debugLogging) || !ReloadProfileCache()) {
+			GlobalConfig config;
+			if (!ReadGlobalSettings(config) || !ReloadProfileCache()) {
 				g_state.cacheReady = false;
 				logger::error("Keeping current settings because the profile cache could not be refreshed");
 				return;
 			}
-			g_state.debugLogging = debugLogging;
-			spdlog::set_level(debugLogging ? spdlog::level::debug : spdlog::level::info);
+			g_state.debugLogging = config.debugLogging;
+			g_state.rotationBone = config.rotationBone;
+			spdlog::set_level(config.debugLogging ? spdlog::level::debug : spdlog::level::info);
 		}
 		g_state.settings = Settings{};
 		g_state.activeProfile.clear();
@@ -365,11 +369,36 @@ namespace ReFinedZoom
 	bool SetDebugLogging(bool a_enabled)
 	{
 		std::lock_guard lock{ g_state.debugMutex };
-		if (!WriteGlobalSettings(a_enabled)) {
+		GlobalConfig config;
+		config.debugLogging = a_enabled;
+		config.rotationBone = g_state.rotationBone;
+		if (!WriteGlobalSettings(config)) {
 			return false;
 		}
 		g_state.debugLogging = a_enabled;
 		spdlog::set_level(a_enabled ? spdlog::level::debug : spdlog::level::info);
+		return true;
+	}
+
+	std::string GetRotationBone()
+	{
+		std::lock_guard lock{ g_state.debugMutex };
+		return g_state.rotationBone;
+	}
+
+	bool SetRotationBone(const std::string& a_bone)
+	{
+		if (a_bone.empty()) {
+			return false;
+		}
+		std::lock_guard lock{ g_state.debugMutex };
+		GlobalConfig config;
+		config.debugLogging = g_state.debugLogging.load();
+		config.rotationBone = a_bone;
+		if (!WriteGlobalSettings(config)) {
+			return false;
+		}
+		g_state.rotationBone = a_bone;
 		return true;
 	}
 

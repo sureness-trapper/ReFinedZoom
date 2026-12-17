@@ -324,9 +324,11 @@ namespace ReFinedZoom
 		a_output << "}\n";
 	}
 
-	bool ReadDebugLogging(std::istream& a_input, bool& a_debug)
+	bool ReadGlobalConfig(std::istream& a_input, GlobalConfig& a_config)
 	{
+		a_config = GlobalConfig{};
 		bool debugSeen = false;
+		bool boneSeen = false;
 		bool valid = (a_input >> std::ws).get() == '{';
 		while (valid) {
 			std::string key;
@@ -336,7 +338,11 @@ namespace ReFinedZoom
 			}
 			if (key == "debugLogging" && !debugSeen) {
 				debugSeen = true;
-				valid = static_cast<bool>(a_input >> std::boolalpha >> a_debug);
+				valid = static_cast<bool>(a_input >> std::boolalpha >> a_config.debugLogging);
+			} else if (key == "rotationBone" && !boneSeen) {
+				// Mandatory; the value must be non-empty.
+				boneSeen = true;
+				valid = ReadRuleString(a_input, a_config.rotationBone) && !a_config.rotationBone.empty();
 			} else {
 				valid = false;
 			}
@@ -349,12 +355,13 @@ namespace ReFinedZoom
 			}
 			valid = separator == ',';
 		}
-		return valid && debugSeen &&
+		return valid && debugSeen && boneSeen &&
 			(a_input >> std::ws).peek() == std::char_traits<char>::eof();
 	}
 
-	void WriteDebugLogging(std::ostream& a_output, bool a_debug)
+	void WriteGlobalConfig(std::ostream& a_output, const GlobalConfig& a_config)
 	{
-		a_output << "{\n  \"debugLogging\": " << (a_debug ? "true" : "false") << "\n}\n";
+		a_output << "{\n  \"debugLogging\": " << (a_config.debugLogging ? "true" : "false")
+				 << ",\n  \"rotationBone\": \"" << a_config.rotationBone << "\"\n}\n";
 	}
 }

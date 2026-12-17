@@ -89,6 +89,11 @@ persistence/debug logging. All must pass before committing.
   sync with anything that generates names (e.g. `NextProfileNameFor`).
 - Invalid profile files are skipped with a log message, not fatal — preserve
   this resilience when touching cache loading.
+- `Data\F4SE\Plugins\refined_zoom.json` is a `GlobalConfig` (`debugLogging` +
+  mandatory `rotationBone`); a missing `rotationBone` fails the whole read and
+  leaves settings unchanged until the file is regenerated. Changing the
+  rotation bone while a `REFINED_ZOOM_ChestHelper` already exists in the scene
+  tree requires a save reload or restart — the stale helper persists.
 - The `Cannot subscribe to player inventory changes` warning right after a game
   load is transient, not a failure: `BindInventoryEvents` (ProfileManager.cpp)
   runs while the save is still loading, before `player->inventoryList` exists.

@@ -162,28 +162,54 @@ namespace ReFinedZoom::PluginUI::Detail
 
 	void ApplyToChestHelper(const RotationAngles& a_angles)
 	{
+		// Capture the scanner selection before ScanNodes() resets it. The selected
+		// node becomes the rotation bone and is persisted to the global config; when
+		// nothing usable is selected, the configured bone is used instead.
+		RE::NiAVObject* selectedTarget = nullptr;
+		std::string selectedName;
+		if (g_selectedNode >= 0 && static_cast<std::size_t>(g_selectedNode) < g_nodes.size()) {
+			selectedTarget = g_nodes[g_selectedNode].object.get();
+			selectedName = g_nodes[g_selectedNode].name;
+		}
+
 		ScanNodes();
 
 		auto* player = RuntimeAccess::GetPlayerCharacter();
 		auto* root = player ? player->Get3D(true) : nullptr;
 		if (!root) {
-			SetStatus("Cannot find Chest: Get3D(true) returned no root.");
+			SetStatus("Cannot find rotation bone: Get3D(true) returned no root.");
 			return;
 		}
 
-		static const RE::BSFixedString kChestNodeName{ "Chest" };
-		auto* chest = root->GetObjectByName(kChestNodeName);
-		if (!chest) {
-			SetStatus("GetObjectByName could not find Chest in Get3D(true).");
-			logger::warn("Chest helper: Chest was not found under Get3D(true)");
+		RE::NiAVObject* target = nullptr;
+		std::string boneName;
+		if (selectedTarget && !selectedName.empty() && selectedName != "<unnamed>" &&
+			selectedName != kChestHelperName) {
+			target = selectedTarget;
+			boneName = selectedName;
+		} else {
+			boneName = GetRotationBone();
+		}
+		const RE::BSFixedString targetName{ boneName };
+		if (!target) {
+			target = root->GetObjectByName(targetName);
+		}
+		if (!target) {
+			SetStatus("GetObjectByName could not find '" + boneName + "' in Get3D(true).");
+			logger::warn("Chest helper: '{}' was not found under Get3D(true)", boneName);
 			spdlog::default_logger()->flush();
 			return;
 		}
 
-		auto* helper = GetOrInsertChestHelper(root, chest, kChestNodeName);
+		auto* helper = GetOrInsertChestHelper(root, target, targetName);
 		if (!helper) {
-			SetStatus("Could not insert or resolve the Chest helper.");
+			SetStatus("Could not insert or resolve the rotation helper.");
 			return;
+		}
+
+		// Persist the bone the helper was inserted above (the debug UI's json write).
+		if (!SetRotationBone(boneName)) {
+			logger::warn("Could not persist rotation bone '{}'", boneName);
 		}
 
 		ScanNodes();
@@ -194,7 +220,7 @@ namespace ReFinedZoom::PluginUI::Detail
 			std::string path;
 			std::uint32_t depth = 0;
 			if (!BuildNodePath(root, helper, path, depth)) {
-				SetStatus("The Chest helper was created but its path could not be resolved.");
+				SetStatus("The rotation helper was created but its path could not be resolved.");
 				return;
 			}
 			g_nodes.push_back({ RE::NiPointer<RE::NiAVObject>{ helper }, kChestHelperName, path, depth });
@@ -205,8 +231,9 @@ namespace ReFinedZoom::PluginUI::Detail
 		SelectNode(nodeIndex);
 		ApplyTest(a_angles);
 		logger::info(
-			"Selected Chest helper '{}' above Chest (0x{:X})",
+			"Selected rotation helper '{}' above '{}' (0x{:X})",
 			entry->path,
+			boneName,
 			reinterpret_cast<std::uintptr_t>(helper));
 		spdlog::default_logger()->flush();
 	}

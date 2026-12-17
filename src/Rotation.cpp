@@ -241,18 +241,19 @@ namespace ReFinedZoom::PluginUI::Detail
 		}
 		if (!g_rotationNode && !g_rotationAttempted) {
 			g_rotationAttempted = true;
-			static const RE::BSFixedString chestName{ "Chest" };
-			auto* chest = root->GetObjectByName(chestName);
-			if (!chest) {
+			const std::string boneName = GetRotationBone();
+			const RE::BSFixedString targetName{ boneName };
+			auto* target = root->GetObjectByName(targetName);
+			if (!target) {
 				g_rotationAttempted = false;
-				SetStatus("Cannot rotate viewmodel: Chest was not found.");
-				logger::warn("Cannot rotate viewmodel: Chest was not found");
+				SetStatus("Cannot rotate viewmodel: '" + boneName + "' was not found.");
+				logger::warn("Cannot rotate viewmodel: '{}' was not found", boneName);
 				return;
 			}
-			auto* helper = GetOrInsertChestHelper(root, chest, chestName);
+			auto* helper = GetOrInsertChestHelper(root, target, targetName);
 			if (!helper) {
 				g_rotationAttempted = false;
-				SetStatus("Cannot rotate viewmodel: Chest helper insertion failed.");
+				SetStatus("Cannot rotate viewmodel: rotation helper insertion failed.");
 				return;
 			}
 			g_rotationNode = helper;

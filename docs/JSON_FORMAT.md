@@ -92,13 +92,21 @@ Example:
 
 ## Global settings file
 
-`Data\F4SE\Plugins\refined_zoom.json` stores the global debug logging flag:
+`Data\F4SE\Plugins\refined_zoom.json` stores the global debug logging flag and
+the rotation bone:
 
 ```json
 {
-  "debugLogging": false
+  "debugLogging": false,
+  "rotationBone": "Chest"
 }
 ```
 
-It is toggled by **Debug logging** in the framework's Settings section and
-applies immediately.
+`debugLogging` is toggled by **Debug logging** in the framework's Settings
+section and applies immediately. `rotationBone` names the skeleton bone the
+viewmodel rotation helper is inserted above; it is set by the **Rotation bone**
+input in the Settings section or by **Insert Chest Helper + Apply** in the Node
+Debugger, and it applies after a save reload or restart because an existing
+helper node persists in the scene tree. The key is required: a file missing
+`rotationBone` fails the whole read, leaving settings unchanged (the mod
+stays inactive) until the file is regenerated.

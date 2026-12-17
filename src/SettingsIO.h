@@ -5,9 +5,10 @@
 namespace ReFinedZoom
 {
 	struct Settings;
+	struct GlobalConfig;
 
 	bool ReadSettings(std::istream& a_input, Settings& a_settings);
 	void WriteSettings(std::ostream& a_output, const Settings& a_settings);
-	bool ReadDebugLogging(std::istream& a_input, bool& a_debug);
-	void WriteDebugLogging(std::ostream& a_output, bool a_debug);
+	bool ReadGlobalConfig(std::istream& a_input, GlobalConfig& a_config);
+	void WriteGlobalConfig(std::ostream& a_output, const GlobalConfig& a_config);
 }

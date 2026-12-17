@@ -665,6 +665,34 @@ namespace ReFinedZoom::PluginUI::Detail
 		if (ImGuiMCP::Checkbox("Debug logging", &debugLogging) && !SetDebugLogging(debugLogging)) {
 			logger::error("Cannot save the debug logging setting");
 		}
+		static char boneBuffer[128]{};
+		static std::string lastBone;
+		const std::string currentBone = GetRotationBone();
+		if (currentBone != lastBone) {
+			std::snprintf(boneBuffer, sizeof(boneBuffer), "%s", currentBone.c_str());
+			lastBone = currentBone;
+		}
+		ImGuiMCP::InputText("Rotation bone##RotationBone", boneBuffer, sizeof(boneBuffer), 0, nullptr, nullptr);
+		const bool boneEditCommitted = ImGuiMCP::IsItemDeactivatedAfterEdit();
+		if (ImGuiMCP::IsItemHovered()) {
+			ImGuiMCP::BeginTooltip();
+			ImGuiMCP::PushTextWrapPos(420.0F);
+			ImGuiMCP::TextWrapped(
+				"Skeleton bone the viewmodel rotation helper is inserted above. Saved to refined_zoom.json.");
+			ImGuiMCP::PopTextWrapPos();
+			ImGuiMCP::EndTooltip();
+		}
+		if (boneEditCommitted) {
+			const std::string editedBone = boneBuffer;
+			if (editedBone != currentBone) {
+				if (SetRotationBone(editedBone)) {
+					lastBone = editedBone;
+				} else {
+					logger::error("Cannot save the rotation bone setting");
+					std::snprintf(boneBuffer, sizeof(boneBuffer), "%s", currentBone.c_str());
+				}
+			}
+		}
 		ImGuiMCP::Separator();
 		if (!GetProcAddress(menuFramework, "SetHotkeyBindingWithModifiers") ||
 			!GetProcAddress(menuFramework, "GetHotkeyModifiers")) {

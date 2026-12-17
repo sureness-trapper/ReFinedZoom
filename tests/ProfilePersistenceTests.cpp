@@ -198,7 +198,7 @@ namespace SettingsTests
 		const auto globalPath = directory.path / "refined_zoom.json";
 		{
 			std::ofstream global(globalPath);
-			global << "{\"debugLogging\":true}\n";
+			global << "{\"debugLogging\":true,\"rotationBone\":\"Chest\"}\n";
 		}
 		LoadSettings();
 		TEST_REQUIRE_FALSE(!ProfileCacheReady() || spdlog::get_level() != spdlog::level::debug ||
@@ -229,7 +229,7 @@ namespace SettingsTests
 		}
 		{
 			std::ofstream global(globalPath);
-			global << "{\"debugLogging\":false}\n";
+			global << "{\"debugLogging\":false,\"rotationBone\":\"Chest\"}\n";
 		}
 		LoadSettings();
 		TEST_REQUIRE_FALSE(!ProfileCacheReady() || spdlog::get_level() != spdlog::level::info);
@@ -256,11 +256,38 @@ namespace SettingsTests
 		});
 		loader.join();
 		toggler.join();
-		std::ifstream persistedGlobal(globalPath);
-		bool persistedDebug = false;
-		TEST_REQUIRE_FALSE(!concurrentSuccess || !ReadDebugLogging(persistedGlobal, persistedDebug) ||
-			persistedDebug != DebugLoggingEnabled() ||
-			spdlog::get_level() != (persistedDebug ? spdlog::level::debug : spdlog::level::info));
+		{
+			std::ifstream persistedGlobal(globalPath);
+			GlobalConfig persistedConfig;
+			TEST_REQUIRE_FALSE(!concurrentSuccess || !ReadGlobalConfig(persistedGlobal, persistedConfig) ||
+				persistedConfig.debugLogging != DebugLoggingEnabled() ||
+				spdlog::get_level() != (persistedConfig.debugLogging ? spdlog::level::debug : spdlog::level::info));
+		}
+		// rotationBone is mandatory: an explicit value round-trips, and a missing one
+		// fails the read while keeping the previously loaded value.
+		{
+			std::ofstream global(globalPath);
+			global << "{\"debugLogging\":false,\"rotationBone\":\"Chest [Tall]\"}\n";
+		}
+		LoadSettings();
+		TEST_REQUIRE_FALSE(GetRotationBone() != "Chest [Tall]" || GetRotationBone().empty() || !ProfileCacheReady());
+		{
+			std::ofstream global(globalPath);
+			global << "{\"debugLogging\":false}\n";
+		}
+		LoadSettings();
+		TEST_REQUIRE_FALSE(ProfileCacheReady() || GetRotationBone() != "Chest [Tall]");
+		{
+			std::ofstream global(globalPath);
+			global << "{\"debugLogging\":false,\"rotationBone\":\"Chest\"}\n";
+		}
+		LoadSettings();
+		TEST_REQUIRE_FALSE(GetRotationBone() != kDefaultRotationBone || !ProfileCacheReady());
+		// SetRotationBone persists immediately; an empty value is rejected and keeps the prior bone.
+		const bool setOk = SetRotationBone("Spine2");
+		const bool emptyRejected = !SetRotationBone("");
+		TEST_REQUIRE_FALSE(!setOk || GetRotationBone() != "Spine2" || !emptyRejected ||
+			GetRotationBone() != "Spine2");
 		return true;
 	}
 }

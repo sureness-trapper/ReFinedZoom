@@ -49,7 +49,9 @@ plugin.
   hint pointing at that button. The `absoluteOffset` JSON field is required.
 - **Yaw, pitch and roll** — default to zero and are specified in degrees
   (-180 to 180). For nonzero rotation, the plugin inserts or reuses a helper
-  above `Chest`, updates its rotation during transitions and when settings
+  above the configured rotation bone (default `Chest`, set by the **Rotation
+  bone** input in the framework's Settings section), updates its rotation
+  during transitions and when settings
   change, and restores it after aim-out if the transform has not been changed
   by another system. The helper remains in the scene as an identity
   pass-through after restoration. Preview and node insertion require in-game
@@ -182,12 +184,15 @@ The **Node Debugger** section of the framework menu scans the first-person
 scene tree returned by `player->Get3D(true)`, logs whether it matches
 `firstPerson3D`, and allows selecting nodes. **Apply To Selected** and
 **Insert Chest Helper + Apply** use the angles from the settings window for
-one-shot tests. The debug test remains active when the debugger closes and can
+one-shot tests. **Insert Chest Helper + Apply** inserts the helper above the
+selected node — or the configured rotation bone when nothing usable is
+selected — and persists that bone name to the global settings file. The debug
+test remains active when the debugger closes and can
 be restored after reopening it. UI actions run on the game thread. Inserted
 nodes are intentionally retained for process lifetime to avoid cross-heap
 destruction during scene-tree teardown.
 
-## Debug logging
+## Debug logging and global settings
 
 The global debug logging flag is stored in `Data\F4SE\Plugins\refined_zoom.json`
 and toggled by **Debug logging** in the framework's Settings section (default:
@@ -195,3 +200,9 @@ and toggled by **Debug logging** in the framework's Settings section (default:
 graph events received by the player and sighted-state transitions. Not every
 animation graph input is necessarily reported as a player event. The log file
 is `Documents\My Games\Fallout4\F4SE\refined_zoom.log`.
+
+The same file stores the **Rotation bone** (default `Chest`), the skeleton bone
+the viewmodel rotation helper is inserted above. It can be edited in the
+framework's Settings section or set by **Insert Chest Helper + Apply** in the
+Node Debugger. A bone change requires a save reload or restart to take effect,
+because the existing helper node persists in the scene tree.

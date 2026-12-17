@@ -47,6 +47,16 @@ namespace ReFinedZoom
 		std::vector<ProfileWeaponRule> weaponRules;
 	};
 
+	// Default skeleton bone the aim-pose rotation helper is inserted above.
+	inline constexpr const char* kDefaultRotationBone = "Chest";
+
+	// Machine-wide settings stored in refined_zoom.json, separate from profiles.
+	struct GlobalConfig
+	{
+		bool debugLogging{ false };
+		std::string rotationBone{ kDefaultRotationBone };
+	};
+
 	inline bool ValidProfileForm(const ProfileForm& a_form)
 	{
 		return !a_form.plugin.empty() && a_form.plugin.size() <= 255 && a_form.localId <= 0xFFFFFF &&
@@ -177,6 +187,9 @@ namespace ReFinedZoom
 	void SetSettings(const Settings& a_settings);
 	bool DebugLoggingEnabled();
 	bool SetDebugLogging(bool a_enabled);
+	// Skeleton bone name used for the aim-pose rotation helper; from the global config.
+	std::string GetRotationBone();
+	bool SetRotationBone(const std::string& a_bone);
 #ifdef SCROLL_ZOOM_SETTINGS_TEST
 	void SetTestSettingsDirectory(const std::string& a_directory);
 #endif
