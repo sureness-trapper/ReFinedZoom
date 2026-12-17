@@ -12,8 +12,9 @@ Requires [F4SE](https://f4se.silverlock.org/) and
 ## Features
 
 - Scroll zoom with per-profile min/max limits (relative or absolute)
-- Camera offsets (relative or absolute) and yaw/pitch/roll rotation with
-  smooth transitions — a patch-free alternative to side-aim framework
+- Camera offsets (relative or absolute) and camera-aligned yaw/pitch/roll
+  rotation with smooth transitions — a patch-free alternative to side-aim
+  framework
 - Profile matching by weapon, attachments, keywords, power armor, and
   layer/priority
 - See Through Scopes integration

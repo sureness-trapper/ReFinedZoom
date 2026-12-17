@@ -15,7 +15,8 @@ int main()
 		TestCase{ "profile matching and zoom memory", SettingsTests::ProfileRules },
 		TestCase{ "settings validation and JSON", SettingsTests::SettingsIO },
 		TestCase{ "runtime helper behavior", SettingsTests::RuntimeHelpers },
-		TestCase{ "profile persistence and debug logging", SettingsTests::ProfilePersistence }
+		TestCase{ "profile persistence and debug logging", SettingsTests::ProfilePersistence },
+		TestCase{ "rotation frame math", SettingsTests::RotationMath }
 	};
 	for (const auto& test : tests) {
 		if (!test.run()) {

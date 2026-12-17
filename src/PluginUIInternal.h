@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginUI.h"
+#include "RotationMath.h"
 #include "Settings.h"
 #include "WeaponRulesRuntime.h"
 #include "ZoomController.h"
@@ -17,13 +18,6 @@
 
 namespace ReFinedZoom::PluginUI::Detail
 {
-	struct RotationAngles
-	{
-		float x{ 0.0F };
-		float y{ 0.0F };
-		float z{ 0.0F };
-	};
-
 	struct UiNode
 	{
 		std::string name;
@@ -124,8 +118,6 @@ namespace ReFinedZoom::PluginUI::Detail
 	inline constexpr const char* kZoomOutGamepadHotkeyId = "RefinedZoom.ZoomOut.Gamepad";
 	inline constexpr const char* kChestHelperName = "RefinedZoom_ChestHelper";
 
-	RE::NiMatrix3 AddRotation(const RE::NiMatrix3& a_rotation, const RotationAngles& a_angles);
-	bool SameRotation(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs);
 	RE::NiNode* GetOrInsertChestHelper(RE::NiAVObject* a_root, RE::NiAVObject* a_target, const RE::BSFixedString& a_targetName);
 	void RestoreRotation();
 	void SuspendRotationForTest(RE::NiAVObject* a_node);

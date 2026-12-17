@@ -48,14 +48,16 @@ plugin.
   offsets are zero, and the equipped weapon has zoom data, the settings show a
   hint pointing at that button. The `absoluteOffset` JSON field is required.
 - **Yaw, pitch and roll** — default to zero and are specified in degrees
-  (-180 to 180). For nonzero rotation, the plugin inserts or reuses a helper
-  above the configured rotation bone (default `Chest`, set by the **Rotation
-  bone** input in the framework's Settings section), updates its rotation
-  during transitions and when settings
-  change, and restores it after aim-out if the transform has not been changed
-  by another system. The helper remains in the scene as an identity
-  pass-through after restoration. Preview and node insertion require in-game
-  validation.
+  (-180 to 180). The angles are expressed in the player root frame, which is
+  camera-aligned while aiming, so the same values produce the same
+  screen-space tilt on any rotation bone. For nonzero rotation, the plugin
+  inserts or reuses a helper above the configured rotation bone (default
+  `Chest`, set by the **Rotation bone** input in the framework's Settings
+  section), updates its rotation each frame by converting the root-frame
+  angles into the bone's local frame, and restores it after aim-out if the
+  transform has not been changed by another system. The helper remains in
+  the scene as an identity pass-through after restoration. Preview and node
+  insertion require in-game validation.
 
 On aim-in and aim-out, offsets and model rotation transition between zero and
 their configured values over the weapon's sighted transition time. While
@@ -198,7 +200,11 @@ The global debug logging flag is stored in `Data\F4SE\Plugins\refined_zoom.json`
 and toggled by **Debug logging** in the framework's Settings section (default:
 `false`); it applies immediately. When enabled, the log includes animation
 graph events received by the player and sighted-state transitions. Not every
-animation graph input is necessarily reported as a player event. The log file
+animation graph input is necessarily reported as a player event. While the
+viewmodel rotation is active, periodic `RZ frame` lines also report the aim
+angles, the root/bone/camera/world rotations (radians), the written helper
+rotation, and end-to-end chain checks (`screenDev`, `parentDev`, `rtOrtho`,
+`rbOrtho` — all near zero when the rotation chain is healthy). The log file
 is `Documents\My Games\Fallout4\F4SE\refined_zoom.log`.
 
 The same file stores the **Rotation bone** (default `Chest`), the skeleton bone

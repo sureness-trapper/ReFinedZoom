@@ -1,14 +1,12 @@
 #include "PluginUIInternal.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "RuntimeAccess.h"
 
 namespace ReFinedZoom::PluginUI::Detail
 {
-	constexpr float kDegreesToRadians = 0.01745329252F;
-	constexpr float kMatrixComparisonTolerance = 0.0005F;
-
 	std::vector<RE::NiPointer<RE::NiNode>> g_helperBones;
 	RE::NiPointer<RE::NiAVObject> g_rotationRoot;
 	RE::NiPointer<RE::NiAVObject> g_rotationNode;
@@ -19,81 +17,8 @@ namespace ReFinedZoom::PluginUI::Detail
 	bool g_rotationNeedsApply{ false };
 	bool g_rotationWasPreviewing{ false };
 	bool g_rotationOwnershipLost{ false };
+	int g_rotationLogFrames{ 0 };
 	RotationAngles g_rotationAngles{};
-
-	RE::NiMatrix3 Multiply(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs)
-	{
-		RE::NiMatrix3 result;
-		for (std::size_t row = 0; row < 3; ++row) {
-			for (std::size_t column = 0; column < 3; ++column) {
-				result.entry[row][column] =
-					a_lhs.entry[row][0] * a_rhs.entry[0][column] +
-					a_lhs.entry[row][1] * a_rhs.entry[1][column] +
-					a_lhs.entry[row][2] * a_rhs.entry[2][column];
-			}
-			result.entry[row].w = a_lhs.entry[row].w;
-		}
-		return result;
-	}
-
-	RE::NiMatrix3 RotationX(float a_angle)
-	{
-		RE::NiMatrix3 result;
-		result.MakeIdentity();
-		const float cosine = std::cos(a_angle);
-		const float sine = std::sin(a_angle);
-		result.entry[1][1] = cosine;
-		result.entry[1][2] = -sine;
-		result.entry[2][1] = sine;
-		result.entry[2][2] = cosine;
-		return result;
-	}
-
-	RE::NiMatrix3 RotationY(float a_angle)
-	{
-		RE::NiMatrix3 result;
-		result.MakeIdentity();
-		const float cosine = std::cos(a_angle);
-		const float sine = std::sin(a_angle);
-		result.entry[0][0] = cosine;
-		result.entry[0][2] = sine;
-		result.entry[2][0] = -sine;
-		result.entry[2][2] = cosine;
-		return result;
-	}
-
-	RE::NiMatrix3 RotationZ(float a_angle)
-	{
-		RE::NiMatrix3 result;
-		result.MakeIdentity();
-		const float cosine = std::cos(a_angle);
-		const float sine = std::sin(a_angle);
-		result.entry[0][0] = cosine;
-		result.entry[0][1] = -sine;
-		result.entry[1][0] = sine;
-		result.entry[1][1] = cosine;
-		return result;
-	}
-
-	RE::NiMatrix3 AddRotation(const RE::NiMatrix3& a_rotation, const RotationAngles& a_angles)
-	{
-		auto result = Multiply(a_rotation, RotationX(a_angles.x * kDegreesToRadians));
-		result = Multiply(result, RotationY(a_angles.y * kDegreesToRadians));
-		return Multiply(result, RotationZ(a_angles.z * kDegreesToRadians));
-	}
-
-	bool SameRotation(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs)
-	{
-		for (std::size_t row = 0; row < 3; ++row) {
-			for (std::size_t column = 0; column < 3; ++column) {
-				if (std::abs(a_lhs.entry[row][column] - a_rhs.entry[row][column]) >
-					kMatrixComparisonTolerance) {
-					return false;
-				}
-			}
-		}
-		return true;
-	}
 
 	RE::NiNode* GetOrInsertChestHelper(
 		RE::NiAVObject* a_root,
@@ -188,6 +113,85 @@ namespace ReFinedZoom::PluginUI::Detail
 		g_rotationNeedsApply = true;
 	}
 
+	float MaxMatrixDiff(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs)
+	{
+		float result = 0.0F;
+		for (std::size_t row = 0; row < 3; ++row) {
+			for (std::size_t column = 0; column < 3; ++column) {
+				result = std::max(result, std::abs(a_lhs.entry[row][column] - a_rhs.entry[row][column]));
+			}
+		}
+		return result;
+	}
+
+	void LogRotationFrame(
+		RE::NiAVObject* a_root,
+		const RE::NiMatrix3& a_rootWorld,
+		const RE::NiMatrix3& a_boneWorld,
+		const RotationAngles& a_angles,
+		const RE::NiMatrix3& a_baseline,
+		const RE::NiMatrix3& a_written,
+		bool a_overwritten)
+	{
+		float rootX = 0.0F;
+		float rootY = 0.0F;
+		float rootZ = 0.0F;
+		a_rootWorld.ToEulerAnglesXYZ(rootX, rootY, rootZ);
+		float boneX = 0.0F;
+		float boneY = 0.0F;
+		float boneZ = 0.0F;
+		a_boneWorld.ToEulerAnglesXYZ(boneX, boneY, boneZ);
+		float writtenX = 0.0F;
+		float writtenY = 0.0F;
+		float writtenZ = 0.0F;
+		a_written.ToEulerAnglesXYZ(writtenX, writtenY, writtenZ);
+		float cameraX = -999.0F;
+		float cameraY = -999.0F;
+		float cameraZ = -999.0F;
+		bool sameNode = false;
+		auto* camera = RuntimeAccess::GetPlayerCamera();
+		auto* cameraRoot = camera ? camera->cameraRoot.get() : nullptr;
+		if (cameraRoot) {
+			cameraRoot->GetWorldRotate().ToEulerAnglesXYZ(cameraX, cameraY, cameraZ);
+			sameNode = cameraRoot == a_root;
+		}
+
+		float worldX = 0.0F;
+		float worldY = 0.0F;
+		float worldZ = 0.0F;
+		const RE::NiMatrix3 world = g_rotationNode->GetWorldRotate();
+		world.ToEulerAnglesXYZ(worldX, worldY, worldZ);
+
+		const RE::NiMatrix3 rotation = AddRotation(RE::NiMatrix3::IDENTITY, a_angles);
+		const RE::NiMatrix3 parentComposition = a_boneWorld * g_rotationNode->local.rotate;
+		const float parentDeviation = MaxMatrixDiff(parentComposition, world);
+		const float rootOrthoDeviation =
+			MaxMatrixDiff(a_rootWorld * a_rootWorld.Transpose(), RE::NiMatrix3::IDENTITY);
+		const float boneOrthoDeviation =
+			MaxMatrixDiff(a_boneWorld * a_boneWorld.Transpose(), RE::NiMatrix3::IDENTITY);
+		const RE::NiMatrix3 delta = world * a_baseline.Transpose() * a_boneWorld.Transpose();
+		const RE::NiMatrix3 screen = a_rootWorld.Transpose() * delta * a_rootWorld;
+		const float deviation = MaxMatrixDiff(screen, rotation);
+		const RE::BSFixedString helperName{ kChestHelperName };
+		const bool nodeOk = a_root && a_root->GetObjectByName(helperName) == g_rotationNode.get();
+
+		logger::debug(
+			"RZ frame: pose=({:.3f}, {:.3f}, {:.3f}) root=({:.3f}, {:.3f}, {:.3f}) "
+			"bone=({:.3f}, {:.3f}, {:.3f}) camera=({:.3f}, {:.3f}, {:.3f}) "
+			"world=({:.3f}, {:.3f}, {:.3f}) wrote=({:.3f}, {:.3f}, {:.3f}) "
+			"screenDev={:.5f} parentDev={:.5f} rtOrtho={:.5f} rbOrtho={:.5f} "
+			"sameNode={} nodeOK={} overwritten={}",
+			a_angles.x, a_angles.y, a_angles.z,
+			rootX, rootY, rootZ,
+			boneX, boneY, boneZ,
+			cameraX, cameraY, cameraZ,
+			worldX, worldY, worldZ,
+			writtenX, writtenY, writtenZ,
+			deviation, parentDeviation, rootOrthoDeviation, boneOrthoDeviation,
+			sameNode, nodeOk, a_overwritten);
+		spdlog::default_logger()->flush();
+	}
+
 	void UpdateHelperRotation(bool a_active, const AimPose& a_pose)
 	{
 		if (!a_active) {
@@ -263,19 +267,24 @@ namespace ReFinedZoom::PluginUI::Detail
 			return;
 		}
 		const RotationAngles angles{ a_pose.yaw, a_pose.roll, a_pose.pitch };
-		if (!g_rotationNeedsApply && g_rotationAngles.x == angles.x &&
-			g_rotationAngles.y == angles.y && g_rotationAngles.z == angles.z) {
-			return;
-		}
-		if (!g_rotationActive || !SameRotation(g_rotationNode->local.rotate, g_rotationLastWritten)) {
+		const bool overwritten = g_rotationActive &&
+			!SameRotation(g_rotationNode->local.rotate, g_rotationLastWritten);
+		if (!g_rotationActive || overwritten) {
 			g_rotationBaseline = g_rotationNode->local.rotate;
 		}
-		// The settings' yaw/roll/pitch drive the node's X/Y/Z axes respectively.
-		g_rotationLastWritten = AddRotation(g_rotationBaseline, angles);
+		// The settings' yaw/roll/pitch drive the node's X/Y/Z axes respectively,
+		// in the root frame, conjugated into the parent bone's frame each frame.
+		auto* parent = g_rotationNode->parent;
+		const RE::NiMatrix3 rootWorld = root->GetWorldRotate();
+		const RE::NiMatrix3 boneWorld = parent ? parent->GetWorldRotate() : rootWorld;
+		g_rotationLastWritten = ConjugateToParentFrame(rootWorld, boneWorld, angles, g_rotationBaseline);
 		g_rotationNode->local.rotate = g_rotationLastWritten;
 		g_rotationActive = true;
 		g_rotationNeedsApply = false;
 		g_rotationAngles = angles;
+		if (spdlog::should_log(spdlog::level::debug) && ++g_rotationLogFrames % 30 == 0) {
+			LogRotationFrame(root, rootWorld, boneWorld, angles, g_rotationBaseline, g_rotationLastWritten, overwritten);
+		}
 	}
 
 }

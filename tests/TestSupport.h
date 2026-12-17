@@ -17,4 +17,5 @@ namespace SettingsTests
 	bool SettingsIO();
 	bool RuntimeHelpers();
 	bool ProfilePersistence();
+	bool RotationMath();
 }

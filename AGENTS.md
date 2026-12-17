@@ -20,6 +20,8 @@ Key source layout:
 - `src/PluginUI.cpp`, `src/PluginUIInternal.h` — UI state shared across threads,
   command queue, framework window registration
 - `src/CameraOffset.cpp/.h` — sighted camera offset manipulation
+- `src/Rotation.cpp`, `src/RotationMath.h` — viewmodel rotation helper and its
+  frame-conjugation math; `src/NodeDebugger.cpp` — scene node scanner/test UI
 - `src/third_party/F4SEMenuFramework.h` — wrapper over the F4SEMenuFramework DLL
 - `tests/` — standalone unit tests (`settings_tests` target)
 - `.deps/commonlibf4` — RE/F4SE runtime library (REL, RTTI-based singletons)
@@ -47,9 +49,10 @@ Copy-Item 'build\windows\x64\releasedbg\refined_zoom.dll' `
   'c:\games\steam\steamapps\common\Fallout 4\Data\F4SE\plugins\refined_zoom.dll' -Force
 ```
 
-There are five test suites: aim pose/camera offset, profile matching/zoom
-memory, settings validation/JSON, runtime helper behavior, and profile
-persistence/debug logging. All must pass before committing.
+There are six test suites: aim pose/camera offset, profile matching/zoom
+memory, settings validation/JSON, runtime helper behavior, profile
+persistence/debug logging, and rotation frame math. All must pass before
+committing.
 
 ## Threading model
 
@@ -84,6 +87,24 @@ persistence/debug logging. All must pass before committing.
 ## C++ / codebase lessons
 
 - Use `form->As<T>()` rather than casting a polymorphic base through `void*`.
+- `RE::NiMatrix3::entry` is indexed `[column][row]`; the library's
+  `operator*` is the standard matrix product only under that layout. A
+  hand-rolled row-major `Multiply` silently composed every product in reverse
+  order — that was the rotation-frame bug. Compose with `operator*`; the
+  `RotationX/Y/Z` builders in `src/RotationMath.h` are pinned by vector tests
+  in `tests/RotationMathTests.cpp` (keep them when touching the builders).
+  `NiMatrix3::ToEulerAngles*` report radians.
+- Viewmodel rotation is frame-conjugated per frame: `UpdateHelperRotation`
+  (src/Rotation.cpp) writes `Kᵀ·R·K·B` (K = rootWorldᵀ·boneWorld, both from
+  `GetWorldRotate()`) to the `RefinedZoom_ChestHelper` node inserted above the
+  configured bone, so root-frame aim angles land camera-aligned on the weapon.
+  The world-space delta `rootWorld·R·rootWorldᵀ` is independent of bone
+  animation. Both the per-frame cadence and the live reads are required: the
+  aim pose eases in over time (a one-time write freezes a mid-transition
+  value) and the parent bone animates. `Get3D(true)`'s world rotation matches
+  `cameraRoot`'s in game (verified via the `RZ frame` debug log, which also
+  carries end-to-end chain checks: `screenDev`, `parentDev`, `rtOrtho`,
+  `rbOrtho` — all ≈ 0 when the chain is healthy).
 - Profile names become JSON filenames under `Data\F4SE\Plugins\refined_zoom\`.
   `ValidProfileName` (Settings.h) restricts characters accordingly; keep it in
   sync with anything that generates names (e.g. `NextProfileNameFor`).
