@@ -128,3 +128,8 @@ persistence/debug logging. All must pass before committing.
   (`kLegacyRuntime`/`kCurrentRuntime` in `F4SEPlugin_Version`). The mod uses no
   Address Library IDs, so adding runtimes is feasible but should be verified in
   game one at a time.
+- The mod version has a single source of truth: `local version` at the top of
+  `xmake.lua`. It feeds both `set_version` and the `REFINED_ZOOM_VERSION`
+  compiler define consumed via `src/Version.h` (shown in the settings window
+  footer and the load log line). To bump the version, edit only that line in
+  `xmake.lua`; never hardcode the version string in C++.
