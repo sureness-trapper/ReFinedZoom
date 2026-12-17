@@ -227,7 +227,9 @@ namespace ReFinedZoom
 				return false;
 			}
 
-			const auto ironSightsState = playerCamera->GetState(RE::CameraStates::kIronSights);
+			// Bind by reference: GetState() copies the smart pointer, paying a
+			// refcount pair every frame for no benefit here.
+			const auto& ironSightsState = playerCamera->cameraStates[RE::CameraStates::kIronSights];
 			const auto* camera = ironSightsState ? ironSightsState->camera : nullptr;
 			return camera && camera->enabled;
 		}
