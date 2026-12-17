@@ -5,8 +5,8 @@
 #include <cctype>
 #include <cstdio>
 #include <format>
-#include <limits>
 #include <span>
+#include <unordered_map>
 
 namespace ReFinedZoom::PluginUI::Detail
 {
@@ -31,13 +31,9 @@ namespace ReFinedZoom::PluginUI::Detail
 	constexpr float kSettingsWindowWidth = 1100.0F;
 	constexpr float kSettingsWindowHeight = 1171.875F;
 
-	bool RenderWeaponRules(const UiProfile& a_active)
+	bool RenderWeaponRules()
 	{
-		static std::uint64_t lastGeneration = std::numeric_limits<std::uint64_t>::max();
 		static bool requestedCatalog = false;
-		if (lastGeneration != a_active.generation) {
-			lastGeneration = a_active.generation;
-		}
 		if (!requestedCatalog) {
 			requestedCatalog = true;
 			QueueCommand(Commands::RefreshFormCatalog{});
@@ -47,13 +43,36 @@ namespace ReFinedZoom::PluginUI::Detail
 			std::lock_guard lock{ g_uiMutex };
 			catalog = g_uiFormCatalog;
 		}
+		const auto formKey = [](ProfileFormKind a_kind, const ProfileForm& a_form) {
+			std::string key;
+			key.reserve(a_form.plugin.size() + 16);
+			key += static_cast<char>('W' + static_cast<int>(a_kind));
+			key += '|';
+			for (const char c : a_form.plugin) {
+				key += (c >= 'A' && c <= 'Z') ? static_cast<char>(c + ('a' - 'A')) : c;
+			}
+			key += '|';
+			key += std::to_string(a_form.localId);
+			return key;
+		};
+		static std::shared_ptr<const std::vector<SearchableProfileForm>> indexedCatalog;
+		static std::unordered_map<std::string, std::size_t> catalogIndex;
+		if (catalog != indexedCatalog) {
+			indexedCatalog = catalog;
+			catalogIndex.clear();
+			if (catalog) {
+				catalogIndex.reserve(catalog->size());
+				for (std::size_t i = 0; i < catalog->size(); ++i) {
+					const auto& entry = (*catalog)[i];
+					catalogIndex.try_emplace(formKey(entry.kind, entry.form), i);
+				}
+			}
+		}
 		const auto formLabel = [&](const ProfileForm& form, ProfileFormKind kind) {
 			if (catalog) {
-				const auto found = std::find_if(catalog->begin(), catalog->end(), [&](const auto& entry) {
-					return entry.kind == kind && SameProfileForm(entry.form, form);
-				});
-				if (found != catalog->end()) {
-					return found->label;
+				const auto found = catalogIndex.find(formKey(kind, form));
+				if (found != catalogIndex.end()) {
+					return (*catalog)[found->second].label;
 				}
 			}
 			return std::format("{} | {:06X}", form.plugin, form.localId);
@@ -452,7 +471,7 @@ namespace ReFinedZoom::PluginUI::Detail
 			ImGuiMCP::TextWrapped("Editing only; this profile is not active.");
 		}
 		ImGuiMCP::TextWrapped("Selecting an active profile activates it; inactive profiles open for editing only.");
-		bool changed = RenderWeaponRules(a_active);
+		bool changed = RenderWeaponRules();
 		ImGuiMCP::Separator();
 		ImGuiMCP::BeginDisabled(a_active.name.empty());
 		changed |= ImGuiMCP::Checkbox("Power armor only", &g_uiSettings.powerArmorOnly);
