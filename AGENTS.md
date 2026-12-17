@@ -89,6 +89,10 @@ persistence/debug logging. All must pass before committing.
   sync with anything that generates names (e.g. `NextProfileNameFor`).
 - Invalid profile files are skipped with a log message, not fatal — preserve
   this resilience when touching cache loading.
+- The `Cannot subscribe to player inventory changes` warning right after a game
+  load is transient, not a failure: `BindInventoryEvents` (ProfileManager.cpp)
+  runs while the save is still loading, before `player->inventoryList` exists.
+  The bind is retried automatically on the next weapon refresh (`ProcessWeaponEvents`).
 - When no profile matches, `PerFrameUpdate` returns early (compatibility mode):
   the mod must not modify camera/FOV/STS behavior without an active profile.
 - `seeThroughScopes: true` means the mod ALLOWS STS (default, non-interfering);
