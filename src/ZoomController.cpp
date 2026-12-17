@@ -570,9 +570,9 @@ namespace ReFinedZoom
 			}
 		}
 
-		void UpdateAiming()
+		void UpdateAiming(bool a_sighted)
 		{
-			if (!IsAiming() || !IsPlayerSighted()) {
+			if (!IsAiming() || !a_sighted) {
 				if (g_zoomState.aiming) {
 					EndAiming();
 				}
@@ -652,18 +652,19 @@ namespace ReFinedZoom
 				if (GetActiveProfile().empty()) {
 					return;
 				}
-				UpdateAiming();
+				const bool sighted = IsPlayerSighted();
+				UpdateAiming(sighted);
 				PluginUI::UpdateZoomRepeats();
-				const auto now = AimPoseTime();
-				const auto pose = g_poseTransition.Current(now);
-				if (g_poseActive) {
+				const bool poseActive = g_poseActive;
+				const auto now = poseActive ? AimPoseTime() : 0.0;
+				const auto pose = poseActive ? g_poseTransition.Current(now) : AimPose{};
+				if (poseActive) {
 					UpdateCameraOffset(pose);
 					if (!g_zoomState.aiming && g_poseTransition.Finished(now)) {
 						RestoreCameraOffset();
 						g_poseActive = false;
 					}
 				}
-				const bool sighted = IsPlayerSighted();
 				UpdateSeeThroughScopes(sighted);
 				PluginUI::UpdateRotation(g_poseActive, pose);
 				UpdateModelFov();
@@ -732,7 +733,7 @@ namespace ReFinedZoom
 		if (GetActiveProfile().empty()) {
 			return false;
 		}
-		UpdateAiming();
+		UpdateAiming(IsPlayerSighted());
 		if (!g_zoomState.zooming) {
 			return false;
 		}
