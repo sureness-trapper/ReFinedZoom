@@ -101,7 +101,10 @@ committing.
   Profile pitch/yaw/roll drive the helper's X/Z/Y axes respectively in the
   root frame; the only AimPose→RotationAngles conversion is `AimPoseAngles`
   (src/PluginUIInternal.h), shared by the live rotation path and the
-  NodeDebugger test path — route new conversions through it.
+  NodeDebugger test path — route new conversions through it. `AddRotation`
+  composes `Rx(pitch)·Rz(yaw)·Ry(roll)` — applied roll → yaw → pitch, so
+  roll cants first and never drags the yawed aim axis (the aim direction is
+  invariant under roll; pinned by tests/RotationMathTests.cpp).
   The world-space delta `rootWorld·R·rootWorldᵀ` is independent of bone
   animation. Both the per-frame cadence and the live reads are required: the
   aim pose eases in over time (a one-time write freezes a mid-transition

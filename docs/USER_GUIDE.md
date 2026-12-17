@@ -49,9 +49,11 @@ plugin.
   hint pointing at that button. The `absoluteOffset` JSON field is required.
 - **Yaw, pitch and roll** — default to zero and are specified in degrees
   (-180 to 180). Each drives one axis of the player root frame: pitch the
-  X axis, yaw the Z axis, roll the Y axis. The angles are expressed in the
-  player root frame, which is camera-aligned while aiming, so the same values
-  produce the same screen-space tilt on any rotation bone. For nonzero rotation, the plugin
+  X axis, yaw the Z axis, roll the Y axis. The three are applied in the order
+  roll, yaw, pitch: roll cants the weapon without moving the aim direction,
+  then yaw and pitch aim from that orientation. The angles are expressed in
+  the player root frame, which is camera-aligned while aiming, so the same
+  values produce the same screen-space tilt on any rotation bone. For nonzero rotation, the plugin
   inserts or reuses a helper above the configured rotation bone (default
   `Chest`, set by the **Rotation bone** input in the framework's Settings
   section), updates its rotation each frame by converting the root-frame

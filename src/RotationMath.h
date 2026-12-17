@@ -59,11 +59,15 @@ namespace ReFinedZoom::PluginUI::Detail
 		return result;
 	}
 
+	// Composes base * Rx(x) * Rz(z) * Ry(y): the rightmost factor applies
+	// first, so the applied order is roll -> yaw -> pitch. Roll cants before
+	// the aim angles act, keeping the aim direction invariant under roll
+	// instead of dragging the yawed aim axis by the roll amount.
 	inline RE::NiMatrix3 AddRotation(const RE::NiMatrix3& a_rotation, const RotationAngles& a_angles)
 	{
 		auto result = a_rotation * RotationX(a_angles.x * kDegreesToRadians);
-		result = result * RotationY(a_angles.y * kDegreesToRadians);
-		return result * RotationZ(a_angles.z * kDegreesToRadians);
+		result = result * RotationZ(a_angles.z * kDegreesToRadians);
+		return result * RotationY(a_angles.y * kDegreesToRadians);
 	}
 
 	inline bool SameRotation(const RE::NiMatrix3& a_lhs, const RE::NiMatrix3& a_rhs)

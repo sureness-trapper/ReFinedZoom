@@ -55,6 +55,22 @@ namespace SettingsTests
 		const RE::NiMatrix3 actualWorld = boneWorld * local;
 		TEST_REQUIRE_FALSE(!SameRotation(actualWorld, expectedWorld));
 
+		// AddRotation takes degrees; the builders take radians. Roll is the Y
+		// slot and yaw the Z slot (AimPoseAngles ordering).
+		const RE::NiPoint3 aim{ 0.0F, 1.0F, 0.0F };
+		const RE::NiMatrix3 rollOnly = AddRotation(identity, RotationAngles{ 0.0F, 30.0F, 0.0F });
+		const RE::NiPoint3 rollOnlyAim = rollOnly * aim;
+		TEST_REQUIRE_FALSE(std::abs(rollOnlyAim.x) > tolerance ||
+			std::abs(rollOnlyAim.y - 1.0F) > tolerance ||
+			std::abs(rollOnlyAim.z) > tolerance);
+
+		const RE::NiMatrix3 combo = AddRotation(identity, RotationAngles{ 0.0F, 30.0F, 20.0F });
+		const RE::NiPoint3 comboAim = combo * aim;
+		const RE::NiPoint3 yawedAim = RotationZ(20.0F * kDegreesToRadians) * aim;
+		TEST_REQUIRE_FALSE(std::abs(comboAim.x - yawedAim.x) > tolerance ||
+			std::abs(comboAim.y - yawedAim.y) > tolerance ||
+			std::abs(comboAim.z - yawedAim.z) > tolerance);
+
 		return true;
 	}
 }
