@@ -35,7 +35,7 @@ extern "C"
 		1,
 		1,
 		"ReFined Zoom",
-		"",
+		"sureness-trapper",
 		0,
 		0,
 		{ kLegacyRuntime, kCurrentRuntime },

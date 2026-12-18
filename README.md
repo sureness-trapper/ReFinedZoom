@@ -47,6 +47,11 @@ xmake build settings_tests
 xmake run settings_tests
 ```
 
+## License
+
+ReFined Zoom is released under the GNU General Public License, either version
+3 of the License or (at your option) any later version. See [LICENSE](LICENSE).
+
 ## Credits
 
 Dear Modding's fork of CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
