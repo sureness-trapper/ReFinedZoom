@@ -1,3 +1,5 @@
+<img src="assets/refined_zoom_nexus_thumbnail.png" alt="ReFined Zoom" width="800">
+
 # ReFined Zoom
 
 A Fallout 4 F4SE plugin expanding upon the unfinished FineZoom2 rewrite. While aiming down sights, the mouse wheel
@@ -54,7 +56,7 @@ ReFined Zoom is released under the GNU General Public License, either version
 
 ## Credits
 
-Dear Modding's fork of CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
+The original Fine Zoom by BLUESHADOW2020. Dear Modding's fork of CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
 exceptions. Consult its license and exceptions before distributing binaries;
 source-distribution obligations apply.
 F4SE Menu Framework headers by DCCStudios
