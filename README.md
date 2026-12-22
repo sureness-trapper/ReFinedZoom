@@ -56,7 +56,7 @@ ReFined Zoom is released under the GNU General Public License, either version
 
 ## Credits
 
-The original Fine Zoom by BLUESHADOW2020. Dear Modding's fork of CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
+The original [Fine Zoom](https://www.nexusmods.com/fallout4/mods/36350) and [Fine Zoom 2](https://gitlab.com/CyanPhoton/finezoom2) by BLUESHADOW2020. Dear Modding's fork of CommonLibF4 is statically linked and is licensed GPL-3.0-or-later with
 exceptions. Consult its license and exceptions before distributing binaries;
 source-distribution obligations apply.
 F4SE Menu Framework headers by DCCStudios
